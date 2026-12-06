@@ -1,5 +1,7 @@
-torch
-torchvision
-facenet-pytorch
-numpy
-Pillow
+torch==2.2.2
+torchvision==0.17.2
+facenet-pytorch==2.6.0
+mediapipe==0.10.18
+numpy==1.26.4
+opencv-contrib-python==4.11.0.86
+pillow==13.0.0

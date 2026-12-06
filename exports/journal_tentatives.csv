@@ -1,0 +1,65 @@
+﻿horodatage;seance;issue;identifiant;distance;temps_reconnaissance_s;temps_total_s;details
+2026-12-05 19:21:33;Séance1 test;PRESENT;ID002;0.148;0.62;24.7;reflet 8/8 p=0.0002 rep=56.0% ret=0.10s
+2026-12-05 19:22:26;Séance1 test;DOUBLON;ID002;0.194;0.54;49.2;déjà enregistré
+2026-12-05 19:32:45;Séance1 test;NON RECONNU;;0.432;8.06;35.7;absente de la base | reflet 7/8 p=0.0005 rep=30.8% ret=0.10s
+2026-12-05 19:33:24;Séance1 test;NON RECONNU;;0.189;0.54;35.5;visage différent pendant le défi | reflet 7/8 p=0.0018 rep=14.6% ret=0.03s
+2026-12-05 19:34:58;Séance1 test;NON RECONNU;;0.458;0.55;23.5;absente de la base | reflet 8/8 p=0.0002 rep=31.0% ret=0.12s
+2026-12-05 19:35:27;Séance1 test;NON RECONNU;;0.356;0.52;22.4;visage différent pendant le défi | reflet 8/8 p=0.0002 rep=68.8% ret=0.12s
+2026-12-05 19:36:26;Séance1 test;DOUBLON;ID002;0.135;0.57;50.5;déjà enregistré
+2026-12-05 19:53:36;Séance1;PRESENT;ID002;0.145;0.59;15.0;reflet 8/8 p=0.0002 rep=76.9% ret=0.08s
+2026-12-05 19:58:16;Séance1;PRESENT;ID002;0.166;0.56;13.7;reflet 8/8 p=0.0002 rep=31.7% ret=0.12s
+2026-12-06 10:19:14;Séance1;PRESENT;ID002;0.359;0.53;26.7;reflet 8/8 p=0.0002 rep=2.1% ret=0.03s
+2026-12-06 10:19:36;Séance1;MANUEL;ID005;;;;Échec de reconnaissance
+2026-12-06 17:00:36;Séance;PRESENT;ID005;0.176;2.16;21.0;reflet 8/8 p=0.0002 rep=2.7% ret=0.15s
+2026-12-06 17:02:17;Séance;REJETE;;;;65.8;reflet trop faible ou absent (écran, vidéo ou lumière trop forte) | reflet 0/8 p=0.9919 rep=-1.3% ret=0.10s
+2026-12-06 17:03:27;Séance;NON RECONNU;;0.300;1.30;30.5;ambiguë entre deux étudiants | reflet 8/8 p=0.0002 rep=2.4% ret=0.20s
+2026-12-06 17:04:31;Séance;DOUBLON;ID005;0.317;1.33;20.5;déjà enregistré
+2026-12-06 17:04:52;Séance;MANUEL;ID002;;;;Échec de reconnaissance
+2026-12-06 17:05:04;Séance;ANNULATION;ID002;;;;présence annulée par l'enseignant
+2026-12-06 17:38:18;Séance;PRESENT;ID005;0.185;2.06;23.1;reflet 8/8 p=0.0002 rep=1.2% ret=0.12s
+2026-12-06 17:38:59;Séance;DOUBLON;ID005;0.197;3.25;36.8;déjà enregistré
+2026-12-06 17:39:18;Séance;DOUBLON;ID005;0.176;1.36;16.7;déjà enregistré
+2026-12-06 17:40:30;Séance;DOUBLON;ID005;0.362;1.71;34.2;déjà enregistré
+2026-12-06 21:46:52;Séance;PIN_DEFINI;;;;;
+2026-12-06 21:46:56;Séance;VERROUILLAGE;;;;;manuel
+2026-12-06 21:47:20;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 21:48:52;Séance;MANUEL;ID004;;;;Problème de caméra
+2026-12-06 21:49:16;Séance;ANNULATION;ID004;;;;annulée par l'enseignant : Marquée par erreur
+2026-12-06 21:49:31;Séance;EXPORT;;;;;CSV de présence : presence_2026-12-06_2146_S-ance.csv
+2026-12-06 21:51:59;Séance;VERROUILLAGE;;;;;manuel
+2026-12-06 21:52:18;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 21:52:44;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 21:53:22;Séance;PRESENT;ID005;0.077;1.97;21.9;reflet 8/8 p=0.0002 rep=3.1% ret=0.10s
+2026-12-06 21:53:53;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-06 21:54:23;Séance;REJETE;;;;58.1;reflet trop faible ou absent (écran, vidéo ou lumière trop forte) | reflet 3/8 p=0.4638 rep=0.2% ret=0.25s
+2026-12-06 21:54:36;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 21:54:59;Séance;DOUBLON;ID005;0.198;1.25;18.6;déjà enregistré
+2026-12-06 21:56:05;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-06 21:59:47;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 22:00:03;Séance;DOUBLON;ID005;0.148;1.28;14.8;déjà enregistré
+2026-12-06 22:01:10;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-06 22:08:47;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 22:11:26;Séance;PRESENT;ID005;0.154;1.15;19.2;reflet 8/8 p=0.0002 rep=2.1% ret=0.12s
+2026-12-06 22:11:43;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 22:15:16;Séance;VERROUILLAGE;;;;;manuel
+2026-12-06 22:17:30;Séance;REJETE;;;;88.5;reflet trop faible ou absent (écran, vidéo ou lumière trop forte) | reflet 6/8 p=0.0058 rep=0.5% ret=0.15s
+2026-12-06 22:17:59;Séance;PIN_ECHEC;;;;;Code incorrect (4 essai(s) restant(s)).
+2026-12-06 22:18:10;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 22:18:19;Séance;VERROUILLAGE;;;;;manuel
+2026-12-06 22:19:37;Séance;DOUBLON;ID005;0.147;1.19;93.8;déjà enregistré
+2026-12-06 22:23:10;Séance;REJETE;;;;44.1;reflet trop faible ou absent (écran, vidéo ou lumière trop forte) | reflet 0/8 p=1.0000 rep=-5.1% ret=0.12s
+2026-12-06 22:23:19;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 22:25:09;Séance;VERROUILLAGE;;;;;manuel
+2026-12-06 22:42:18;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 22:43:53;Séance;VERROUILLAGE;;;;;manuel
+2026-12-06 23:20:51;Séance;PRESENT;ID005;0.169;1.55;16.8;reflet 8/8 p=0.0002 rep=6.4% ret=0.12s
+2026-12-06 23:21:17;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 23:21:44;Séance;VERROUILLAGE;;;;;manuel
+2026-12-06 23:34:38;Séance;PRESENT;ID005;0.170;1.26;20.5;reflet 8/8 p=0.0002 rep=7.2% ret=0.12s
+2026-12-06 23:34:55;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 23:36:54;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-06 23:44:31;Séance;PIN_ECHEC;;;;;Code incorrect (4 essai(s) restant(s)).
+2026-12-06 23:44:36;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 23:46:45;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-06 23:48:06;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-06 23:49:02;Séance;VERROUILLAGE;;;;;manuel
