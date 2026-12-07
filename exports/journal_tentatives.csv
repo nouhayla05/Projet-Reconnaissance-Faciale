@@ -63,3 +63,7 @@
 2026-12-06 23:46:45;Séance;VERROUILLAGE_AUTO;;;;;inactivité
 2026-12-06 23:48:06;Séance;ACCES_ENSEIGNANT;;;;;
 2026-12-06 23:49:02;Séance;VERROUILLAGE;;;;;manuel
+2026-12-07 16:06:32;Séance;PRESENT;ID002;0.082;2.24;16.7;reflet 8/8 p=0.0002 rep=3.6% ret=0.08s
+2026-12-07 16:06:58;Séance;PRESENT;ID001;0.131;1.02;22.9;reflet 8/8 p=0.0002 rep=4.6% ret=0.00s
+2026-12-07 16:07:23;Séance;DOUBLON;ID002;0.091;1.11;21.8;déjà enregistré
+2026-12-07 16:08:24;Séance;NON RECONNU;;0.734;1.01;40.2;visage différent pendant le défi | reflet 8/8 p=0.0002 rep=3.7% ret=0.15s
