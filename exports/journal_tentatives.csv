@@ -67,3 +67,71 @@
 2026-12-07 16:06:58;Séance;PRESENT;ID001;0.131;1.02;22.9;reflet 8/8 p=0.0002 rep=4.6% ret=0.00s
 2026-12-07 16:07:23;Séance;DOUBLON;ID002;0.091;1.11;21.8;déjà enregistré
 2026-12-07 16:08:24;Séance;NON RECONNU;;0.734;1.01;40.2;visage différent pendant le défi | reflet 8/8 p=0.0002 rep=3.7% ret=0.15s
+2026-12-08 18:26:58;Séance;PRESENT;ID005;0.327;2.14;20.6;reflet 8/8 p=0.0002 rep=33.0% ret=0.18s
+2026-12-08 18:27:52;Séance;DOUBLON;ID005;0.362;1.29;50.3;déjà enregistré
+2026-12-08 19:48:12;Séance;PRESENT;ID005;0.329;2.37;28.0;reflet 8/8 p=0.0002 rep=53.6% ret=0.20s
+2026-12-08 19:49:20;Séance;DOUBLON;ID005;0.289;1.30;64.9;déjà enregistré
+2026-12-08 21:18:42;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-08 21:20:12;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-08 22:35:13;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-08 22:35:51;Séance;VERROUILLAGE;;;;;manuel
+2026-12-08 22:36:02;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-08 22:36:40;Séance;PRESENT;ID005;0.208;2.28;21.1;reflet 8/8 p=0.0002 rep=28.3% ret=0.12s
+2026-12-08 22:38:48;Séance;DOUBLON;ID005;0.205;1.26;124.2;déjà enregistré
+2026-12-08 22:39:02;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-08 22:39:13;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-08 22:39:51;Séance;VERROUILLAGE;;;;;manuel
+2026-12-08 22:40:13;Séance;DOUBLON;ID005;0.293;4.36;81.6;déjà enregistré
+2026-12-08 22:40:24;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-08 22:40:56;Séance;VERROUILLAGE;;;;;manuel
+2026-12-08 22:42:50;Séance;DOUBLON;ID005;0.204;1.55;62.0;déjà enregistré
+2026-12-08 22:43:03;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-08 22:45:15;Séance;VERROUILLAGE;;;;;manuel
+2026-12-08 22:50:14;Séance;DOUBLON;ID005;0.438;1.21;39.8;déjà enregistré
+2026-12-08 22:50:40;Séance;DOUBLON;ID005;0.448;1.14;23.4;déjà enregistré
+2026-12-08 22:51:11;Séance;NON RECONNU;;0.335;1.15;26.4;visage différent pendant le défi | reflet 8/8 p=0.0002 rep=29.1% ret=0.12s
+2026-12-08 22:51:57;Séance;DOUBLON;ID005;0.211;1.11;43.2;déjà enregistré
+2026-12-08 22:52:43;Séance;DOUBLON;ID005;0.281;1.06;41.8;déjà enregistré
+2026-12-08 22:53:27;Séance;DOUBLON;ID005;0.322;1.20;40.8;déjà enregistré
+2026-12-08 22:53:55;Séance;DOUBLON;ID005;0.267;1.13;24.7;déjà enregistré
+2026-12-08 23:05:17;Séance;PIN_ECHEC;;;;;Code incorrect (4 essai(s) restant(s)).
+2026-12-08 23:05:18;Séance;PIN_ECHEC;;;;;Code incorrect (3 essai(s) restant(s)).
+2026-12-08 23:05:20;Séance;PIN_ECHEC;;;;;Code incorrect (2 essai(s) restant(s)).
+2026-12-08 23:05:21;Séance;PIN_ECHEC;;;;;Code incorrect (1 essai(s) restant(s)).
+2026-12-08 23:05:22;Séance;PIN_ECHEC;;;;;Code incorrect. Accès bloqué 5 minutes.
+2026-12-08 23:05:29;Séance;PIN_ECHEC;;;;;Trop d'essais incorrects. Réessayez dans 5 min.
+2026-12-08 23:05:38;Séance;PIN_ECHEC;;;;;Trop d'essais incorrects. Réessayez dans 5 min.
+2026-12-08 23:05:48;Séance;PIN_ECHEC;;;;;Trop d'essais incorrects. Réessayez dans 5 min.
+2026-12-08 23:05:56;Séance;PIN_ECHEC;;;;;Trop d'essais incorrects. Réessayez dans 5 min.
+2026-12-08 23:08:32;Séance;PIN_ECHEC;;;;;Trop d'essais incorrects. Réessayez dans 2 min.
+2026-12-08 23:11:10;Séance;PIN_ECHEC;;;;;Code incorrect (4 essai(s) restant(s)).
+2026-12-08 23:11:10;Séance;PIN_ECHEC;;;;;Code incorrect (3 essai(s) restant(s)).
+2026-12-08 23:11:18;Séance;PIN_ECHEC;;;;;Code incorrect (2 essai(s) restant(s)).
+2026-12-08 23:11:28;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-08 23:11:32;Séance;VERROUILLAGE;;;;;manuel
+2026-12-08 23:11:35;Séance;PIN_ECHEC;;;;;Code incorrect (4 essai(s) restant(s)).
+2026-12-09 06:34:39;Séance;PROBLEME_SIGNALE;ID005;;;;#1 Le test anti-écran échoue | caméra arrêtée | seuil 0.50
+2026-12-09 06:34:58;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 06:35:49;Séance;MANUEL;ID005;;;;Échec de reconnaissance
+2026-12-09 06:35:49;Séance;PROBLEME_TRAITE;ID005;;;;#1 présence confirmée manuellement
+2026-12-09 06:36:50;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 06:37:48;Séance;DOUBLON;ID005;0.245;2.55;39.9;déjà enregistré
+2026-12-09 06:55:58;Séance;PRESENT;ID005;0.315;1.37;22.5;reflet 8/8 p=0.0002 rep=45.5% ret=0.18s
+2026-12-09 07:12:46;Séance;PROBLEME_SIGNALE;ID002;;;;#1 La caméra ne fonctionne pas | caméra arrêtée | seuil 0.50
+2026-12-09 07:12:54;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 07:14:06;Séance;PROBLEME_TRAITE;ID002;;;;#1 Aucune action nécessaire
+2026-12-09 07:15:09;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-09 07:16:24;Séance;PROBLEME_SIGNALE;ID005;;;;#2 Je ne suis pas reconnu(e) après plusieurs essais | caméra arrêtée | seuil 0.50
+2026-12-09 07:17:07;Séance;PROBLEME_SIGNALE;ID002;;;;#3 La caméra ne fonctionne pas | caméra arrêtée | seuil 0.50
+2026-12-09 07:17:21;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 07:18:53;Séance;MANUEL;ID005;;;;Échec de reconnaissance
+2026-12-09 07:18:53;Séance;PROBLEME_TRAITE;ID005;;;;#2 présence confirmée manuellement
+2026-12-09 07:18:59;Séance;PROBLEME_TRAITE;ID002;;;;#3 Problème résolu
+2026-12-09 07:19:24;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 07:19:44;Séance;PROBLEME_SIGNALE;ID007;;;;#4 La caméra ne fonctionne pas | caméra arrêtée | seuil 0.50
+2026-12-09 07:19:51;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 07:20:01;Séance;PROBLEME_REFUSE;ID007;;;;#4 Demande injustifiée
+2026-12-09 07:20:04;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 08:11:49;Séance;PRESENT;ID005;0.335;1.96;20.4;reflet 8/8 p=0.0002 rep=71.7% ret=0.15s
+2026-12-09 09:13:10;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 09:15:15;Séance;VERROUILLAGE_AUTO;;;;;inactivité

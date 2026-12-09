@@ -5,7 +5,7 @@ Contenu :
     teacher_only     décorateur : la méthode refuse de s'exécuter si le mode enseignant est verrouillé
     PinDialog        saisie / création du code (utilise PinStore de Security.py)
     ActionDialog     confirmation d'une action sensible, avec motif
-    TeacherWindow    fenêtre à 3 onglets : Présences | Journal des événements | Réglages
+    TeacherWindow    fenêtre à 4 onglets : Présences | Problèmes | Journal des événements | Réglages
 
 Principe de sécurité : les actions sensibles sont des méthodes de l'application protégées par
 @teacher_only. Même si un bouton était accessible par erreur, la méthode vérifie elle-même
@@ -20,6 +20,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from attendance_store import MODE_MANUAL, STATUS_PRESENT
+from problems import DONE, REFUSED, SOURCE_SYSTEM
 from Security import MIN_LENGTH
 
 from theme import BG, BLUE, BORDER, CARD, FF, FF_B, GREEN, MUTED, NAVY, TEXT, VIOLET, GradientStrip
@@ -30,6 +31,8 @@ ALL_ISSUES = "Tous"
 
 MANUAL_REASONS = ["Échec de reconnaissance", "Problème de caméra",
                   "Étudiant sans enrôlement biométrique", "Autre"]
+PROBLEM_DONE_REASONS = ["Problème résolu", "Aucune action nécessaire", "Autre"]
+PROBLEM_REFUSE_REASONS = ["Demande injustifiée", "Doublon", "Fraude suspectée", "Autre"]
 REMOVE_REASONS = ["Marquée par erreur", "Présence contestée à l'appel oral",
                   "Fraude suspectée", "Autre"]
 
@@ -37,7 +40,8 @@ REMOVE_REASONS = ["Marquée par erreur", "Présence contestée à l'appel oral",
 ISSUE_TAGS = {"PRESENT": "ok", "MANUEL": "warn", "ANNULATION": "bad", "REJETE": "bad",
               "NON RECONNU": "bad", "PIN_ECHEC": "bad", "ACCES_REFUSE": "bad",
               "DOUBLON": "mute", "VERROUILLAGE": "mute", "VERROUILLAGE_AUTO": "mute",
-              "DEBLOCAGE": "info", "EXPORT": "info", "ACCES_ENSEIGNANT": "info", "PIN_DEFINI": "info"}
+              "DEBLOCAGE": "info", "EXPORT": "info", "ACCES_ENSEIGNANT": "info", "PIN_DEFINI": "info",
+              "PROBLEME_SIGNALE": "warn", "PROBLEME_TRAITE": "ok", "PROBLEME_REFUSE": "mute"}
 
 
 # =============================================================================== session
@@ -214,6 +218,9 @@ class TeacherWindow(tk.Toplevel):
     PRES_COLS = (("id", "Identifiant", 90), ("nom", "Nom", 130), ("prenom", "Prénom", 130),
                  ("statut", "Statut", 130), ("heure", "Heure", 75), ("mode", "Mode", 95),
                  ("distance", "Distance", 75), ("motif", "Motif / note", 200), ("evts", "Évén.", 55))
+    PROB_COLS = (("heure", "Heure", 75), ("statut", "Statut", 90), ("source", "Source", 80),
+                 ("etudiant", "Étudiant", 190), ("type", "Type", 210),
+                 ("contexte", "Contexte (joint automatiquement)", 340), ("comment", "Précision", 150))
     JOUR_COLS = (("heure", "Horodatage", 140), ("seance", "Séance", 110), ("issue", "Événement", 125),
                  ("id", "Identifiant", 85), ("nom", "Nom", 150), ("distance", "Distance", 70),
                  ("reco", "Reco (s)", 65), ("total", "Total (s)", 70), ("details", "Détails", 300))
@@ -228,10 +235,12 @@ class TeacherWindow(tk.Toplevel):
         self._job, self._key, self._busy = None, None, False
         self.pres_search, self.search = tk.StringVar(), tk.StringVar()
         self.issue, self.scope = tk.StringVar(value=ALL_ISSUES), tk.StringVar(value=SCOPE_SESSION)
+        self.show_closed = tk.BooleanVar(value=False)
+        self._last_pending = 0
         self._build()
         for ev in ("<Key>", "<Button>", "<Motion>"):          # toute activité repousse le verrouillage
             self.bind(ev, self._touch, add="+")
-        for var in (self.pres_search, self.search, self.issue, self.scope):
+        for var in (self.pres_search, self.search, self.issue, self.scope, self.show_closed):
             var.trace_add("write", lambda *a: self._refresh(force=True))
         self._refresh(force=True)
         self._loop()
@@ -256,9 +265,13 @@ class TeacherWindow(tk.Toplevel):
 
         nb = ttk.Notebook(self)
         nb.pack(fill="both", expand=True, padx=12, pady=10)
+        self.nb = nb
         self._build_presences(self._tab(nb, "  Présences  "))
+        self.tab_problems = self._tab(nb, "  Problèmes  ")
+        self._build_problems(self.tab_problems)
         self._build_journal(self._tab(nb, "  Journal des événements  "))
-        self._build_settings(self._tab(nb, "  Réglages  "))
+        self.tab_settings = self._tab(nb, "  Réglages  ")
+        self._build_settings(self.tab_settings)
 
     @staticmethod
     def _tab(nb, title):
@@ -301,6 +314,27 @@ class TeacherWindow(tk.Toplevel):
                    command=self._do_unmark).pack(side="left", padx=(0, 8))
         ttk.Button(bar, text="Exporter le CSV de présence…", style="Primary.TButton", command=self._do_export_presence).pack(side="left")
 
+    def _build_problems(self, tab):
+        top = tk.Frame(tab, bg=BG)
+        top.pack(fill="x", pady=(10, 6))
+        self.prob_counters = tk.Label(top, text="", bg=BG, fg=BLUE, font=(FF_B, 12))
+        self.prob_counters.pack(side="left")
+        tk.Checkbutton(top, text="Afficher les problèmes clos", variable=self.show_closed, bg=BG, fg=TEXT,
+                       activebackground=BG, selectcolor=CARD, font=(FF, 10)).pack(side="right")
+        frame, self.prob = self._make_tree(tab, self.PROB_COLS)
+        frame.pack(fill="both", expand=True)
+        bar = tk.Frame(tab, bg=BG)
+        bar.pack(fill="x", pady=10)
+        ttk.Button(bar, text="✔  Marquer présent et clore", style="Success.TButton",
+                   command=self._do_problem_present).pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Marquer comme traité", style="Primary.TButton",
+                   command=self._do_problem_done).pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Refuser", style="Danger.TButton",
+                   command=self._do_problem_refuse).pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Lever le blocage…", command=self._do_unlock).pack(side="left", padx=(0, 8))
+        ttk.Button(bar, text="Régler le seuil…",
+                   command=lambda: self.nb.select(self.tab_settings)).pack(side="left")
+
     def _build_journal(self, tab):
         top = tk.Frame(tab, bg=BG)
         top.pack(fill="x", pady=(10, 6))
@@ -338,7 +372,10 @@ class TeacherWindow(tk.Toplevel):
         chk = ttk.Checkbutton(card, text="Afficher les noms et prénoms dans le tableau principal "
                                          "(sinon identifiants seuls)",
                               variable=self.app.show_names, command=self.app._refresh_table)
-        chk.grid(row=3, column=0, columnspan=2, sticky="w", padx=14, pady=(10, 12))
+        chk.grid(row=3, column=0, columnspan=2, sticky="w", padx=14, pady=(10, 0))
+        ttk.Checkbutton(card, text="Alerte sonore quand un problème est signalé",
+                        variable=self.app.sound_on).grid(row=4, column=0, columnspan=2, sticky="w",
+                                                         padx=14, pady=(4, 12))
         if not self.app.roster.loaded:
             chk.configure(state="disabled")
 
@@ -355,6 +392,11 @@ class TeacherWindow(tk.Toplevel):
         if not self.winfo_exists():
             return
         self._refresh()
+        pending = self.app.problems.pending_count()
+        self.nb.tab(self.tab_problems, text=f"  Problèmes ({pending})  " if pending else "  Problèmes  ")
+        if pending > self._last_pending:
+            self._msg(f"Nouveau problème signalé : {pending} en attente (onglet « Problèmes »).", True)
+        self._last_pending = pending
         self.countdown.configure(text=f"Verrouillage automatique dans {self.app.teacher.seconds_left()} s")
         left = self.app.lockout_left
         self.lock_lbl.configure(text=f"Poste bloqué par l'anti-fraude : {left} s restantes" if left > 0
@@ -375,15 +417,17 @@ class TeacherWindow(tk.Toplevel):
         store = self.app.store
         if store is None or self._busy:
             return
-        key = (store.version, self.pres_search.get(), self.search.get(), self.issue.get(), self.scope.get())
+        key = (store.version, self.app.problems.version, self.show_closed.get(),
+               self.pres_search.get(), self.search.get(), self.issue.get(), self.scope.get())
         if key == self._key and not force:
             return
         self._busy = True
         try:
             self._fill_presences()
+            self._fill_problems()
             self._fill_journal()
-            self._key = (store.version, self.pres_search.get(), self.search.get(),
-                         self.issue.get(), self.scope.get())
+            self._key = (store.version, self.app.problems.version, self.show_closed.get(),
+                         self.pres_search.get(), self.search.get(), self.issue.get(), self.scope.get())
         finally:
             self._busy = False
 
@@ -408,6 +452,25 @@ class TeacherWindow(tk.Toplevel):
         present, absent, rate = store.counts()
         self.counters.configure(text=f"{present} présent(e)s · {absent} absent(e)s · {rate:.0f} %"
                                      f" · dont {store.manual_count()} manuel(s)")
+
+    def _fill_problems(self):
+        board, roster = self.app.problems, self.app.roster
+        keep = self._selected_problem_id()
+        self.prob.delete(*self.prob.get_children())
+        for pb in reversed(board.items(include_closed=self.show_closed.get())):      # plus récent en haut
+            who = "—" if pb.student_id is None else f"{pb.student_id} {roster.names.get(pb.student_id, '')}".strip()
+            if pb.is_open:
+                tag = ("bad",) if pb.source == SOURCE_SYSTEM else ("warn",)
+            else:
+                tag = ("ok",) if pb.status == DONE else ("mute",)
+            context = pb.context + (f"  (×{pb.count})" if pb.count > 1 else "")
+            self.prob.insert("", "end", iid=str(pb.id), tags=tag,
+                             values=(pb.when.strftime("%H:%M:%S"), pb.status, pb.source, who, pb.label,
+                                     context, pb.comment))
+        if keep is not None and self.prob.exists(str(keep)):
+            self.prob.selection_set(str(keep))
+        pending = board.pending_count()
+        self.prob_counters.configure(text=f"{pending} en attente · {len(board.items()) - pending} clos")
 
     def _fill_journal(self):
         store, roster = self.app.store, self.app.roster
@@ -483,6 +546,64 @@ class TeacherWindow(tk.Toplevel):
                 result = self.app.t_unmark(sid, dlg.reason)
                 if not self._denied(result):
                     self._msg(f"Présence retirée : {self._label(sid)}")
+
+    def _selected_problem_id(self):
+        sel = self.prob.selection()
+        return int(sel[0]) if sel else None
+
+    def _open_problem(self):
+        """Le problème sélectionné s'il est ouvert, sinon None (avec un message)."""
+        pid = self._selected_problem_id()
+        problem = None if pid is None else self.app.problems.get(pid)
+        if problem is None:
+            self._msg("Sélectionnez d'abord un problème dans le tableau.", True)
+        elif not problem.is_open:
+            self._msg("Ce problème est déjà clos.", True)
+            return None
+        return problem
+
+    def _do_problem_present(self):
+        pb = self._open_problem()
+        if pb is None:
+            return
+        if pb.student_id is None:
+            self._msg("Ce problème n'est lié à aucun étudiant : utilisez « Marquer comme traité ».", True)
+            return
+        dlg = ActionDialog(self, "Marquer présent et clore",
+                           f"{self._label(pb.student_id)}\nProblème : {pb.label}\n\nConfirmez seulement après "
+                           "avoir vérifié la présence (appel oral). La présence sera marquée « manuel ».",
+                           MANUAL_REASONS, "Confirmer la présence")
+        self.wait_window(dlg)
+        if not (dlg.confirmed and self.winfo_exists()):
+            return
+        if not self.app.store.is_present(pb.student_id):
+            if self._denied(self.app.t_mark(pb.student_id, dlg.reason)):
+                return
+        if not self._denied(self.app.t_resolve_problem(pb.id, DONE, "présence confirmée manuellement")):
+            self._msg(f"Présence confirmée et problème clos : {self._label(pb.student_id)}")
+
+    def _do_problem_done(self):
+        pb = self._open_problem()
+        if pb is None:
+            return
+        dlg = ActionDialog(self, "Marquer comme traité",
+                           f"Problème : {pb.label}\n{pb.context}", PROBLEM_DONE_REASONS, "Marquer comme traité")
+        self.wait_window(dlg)
+        if dlg.confirmed and self.winfo_exists():
+            if not self._denied(self.app.t_resolve_problem(pb.id, DONE, dlg.reason)):
+                self._msg("Problème marqué comme traité.")
+
+    def _do_problem_refuse(self):
+        pb = self._open_problem()
+        if pb is None:
+            return
+        dlg = ActionDialog(self, "Refuser la demande",
+                           f"Problème : {pb.label}\nLa demande sera close sans action. Elle reste dans le journal.",
+                           PROBLEM_REFUSE_REASONS, "Refuser", danger=True)
+        self.wait_window(dlg)
+        if dlg.confirmed and self.winfo_exists():
+            if not self._denied(self.app.t_resolve_problem(pb.id, REFUSED, dlg.reason)):
+                self._msg("Demande refusée.")
 
     def _do_unlock(self):
         dlg = ActionDialog(self, "Lever le blocage anti-fraude",

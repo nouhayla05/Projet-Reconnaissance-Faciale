@@ -5,7 +5,8 @@ Lancement (depuis le dossier du projet, venv activé) :
 
 Rôles des fichiers :
     app.py               cette interface (fenêtre principale = MODE ÉTUDIANT, plein écran du reflet)
-    teacher_panel.py     espace enseignant (PIN, verrouillage auto, tableaux Présences / Journal)
+    teacher_panel.py     espace enseignant (PIN, verrouillage auto, tableaux Présences / Problèmes / Journal)
+    problems.py          notifications : problèmes signalés par les étudiants ou détectés par le système
     Security.py          code PIN haché, essais limités (PinStore)
     auth_session.py      logique de vérification (reprend live_auth.py, sans fenêtre) + thread webcam
     attendance_store.py  présences, sauvegarde CSV automatique, journal des tentatives
@@ -13,7 +14,8 @@ Rôles des fichiers :
 
 Deux niveaux d'accès :
     ÉTUDIANT (par défaut) : démarrer / arrêter le contrôle, caméra, consigne, résultat, tableau en
-                            lecture seule, « Personne suivante », quitter. Aucun code demandé.
+                            lecture seule, « Personne suivante », « J'ai un problème », quitter.
+                            Aucun code demandé.
     ENSEIGNANT (code PIN, SEULEMENT via le bouton « Mode enseignant ») : confirmer ou retirer une
                             présence, exporter (présence et journal), lever le blocage, régler le seuil.
     Le mode enseignant se reverrouille seul après 60 s d'inactivité.
@@ -35,6 +37,7 @@ import cv2
 from PIL import Image, ImageTk
 
 from attendance_store import MODE_AUTO, MODE_MANUAL, STATUS_PRESENT, AttendanceStore
+from problems import DONE, MAX_COMMENT, SOURCE_STUDENT, STUDENT_REASONS, ProblemBoard
 from roster import Roster
 from Security import PinStore
 from teacher_panel import PinDialog, TeacherSession, TeacherWindow, teacher_only
@@ -46,6 +49,9 @@ VW, VH = 520, 390                                   # taille d'affichage de la w
 
 PLACEHOLDER_STEPS = [("1. ???", "todo"), ("2. ???", "todo"), ("3. ???", "todo"),
                      ("4. Test anti-écran (reflet)", "todo")]
+FAIL_ALERT = 3                                      # échecs consécutifs avant l'alerte automatique
+HELP_DEFAULT = "Un souci avec la caméra ou la reconnaissance ? Appuyez sur « J'ai un problème »."
+HELP_PENDING = "Demande envoyée : l'enseignant est prévenu."
 CONSENT_TEXT = (
     "Avant de commencer, vérifiez que :\n"
     "• chaque participant a donné son consentement écrit (objectif, durée de conservation, "
@@ -106,6 +112,59 @@ class SetupDialog(tk.Toplevel):
         self.destroy()
 
 
+class ReportDialog(tk.Toplevel):
+    """« J'ai un problème » : l'étudiant choisit son nom et un motif. Ne crée JAMAIS de présence."""
+
+    def __init__(self, master, choices, reasons):
+        super().__init__(master, bg=CARD)
+        self.title("J'ai un problème")
+        self.resizable(False, False)
+        self.transient(master)
+        self.result = None
+        self._ids = {label: sid for sid, label in choices}
+        GradientStrip(self, height=3).pack(fill="x")
+        tk.Label(self, text="Prévenir l'enseignant", bg=CARD, fg=NAVY,
+                 font=(FF_B, 15)).pack(anchor="w", padx=24, pady=(20, 4))
+        tk.Label(self, text="Votre demande est transmise à l'enseignant, qui vérifiera et réglera le "
+                            "problème. Elle ne vous marque pas présent(e).",
+                 bg=CARD, fg=MUTED, font=(FF, 10), wraplength=430, justify="left").pack(
+            anchor="w", padx=24, pady=(0, 12))
+        tk.Label(self, text="Qui êtes-vous ?", bg=CARD, fg=TEXT, font=(FF, 10)).pack(anchor="w", padx=24)
+        self.student = ttk.Combobox(self, values=[label for _, label in choices], state="readonly", width=46)
+        self.student.pack(padx=24, pady=(2, 10), fill="x")
+        tk.Label(self, text="Quel est le problème ?", bg=CARD, fg=TEXT, font=(FF, 10)).pack(anchor="w", padx=24)
+        self.reason = ttk.Combobox(self, values=list(reasons), state="readonly", width=46)
+        self.reason.current(0)
+        self.reason.pack(padx=24, pady=(2, 10), fill="x")
+        tk.Label(self, text="Précision (facultatif)", bg=CARD, fg=TEXT, font=(FF, 10)).pack(anchor="w", padx=24)
+        self.comment = tk.StringVar()
+        self.comment.trace_add("write", self._limit)
+        ttk.Entry(self, textvariable=self.comment, width=48).pack(padx=24, pady=(2, 6), fill="x")
+        self.err = tk.Label(self, text="", bg=CARD, fg=LEVELS["error"][0], font=(FF, 10))
+        self.err.pack(anchor="w", padx=24)
+        row = tk.Frame(self, bg=CARD)
+        row.pack(fill="x", padx=24, pady=(8, 20))
+        ttk.Button(row, text="Annuler", command=self.destroy).pack(side="right", padx=(8, 0))
+        ttk.Button(row, text="Envoyer à l'enseignant", style="Primary.TButton", command=self._ok).pack(side="right")
+        self.bind("<Return>", lambda e: self._ok())
+        self.bind("<Escape>", lambda e: self.destroy())
+        center(self, master)
+        self.grab_set()
+
+    def _limit(self, *_):
+        value = self.comment.get()
+        if len(value) > MAX_COMMENT:
+            self.comment.set(value[:MAX_COMMENT])
+
+    def _ok(self):
+        label = self.student.get()
+        if not label:
+            self.err.configure(text="Choisissez votre nom dans la liste.")
+            return
+        self.result = (self._ids[label], self.reason.get(), self.comment.get().strip())
+        self.destroy()
+
+
 class FlashWindow:
     """Fenêtre plein écran du test de reflet : l'écran émet les flashs rouge / vert / bleu.
 
@@ -162,6 +221,10 @@ class App(tk.Tk):
         self.pin = PinStore(os.path.join(BASE, ".code_enseignant.json"))
         self.teacher = TeacherSession(self.pin, on_event=self._log_event)
         self.teacher_win = None
+        self.problems = ProblemBoard()                  # notifications (problèmes signalés)
+        self.sound_on = tk.BooleanVar(value=True)       # alerte sonore, réglable par l'enseignant
+        self._fail_streak, self._was_lockout, self._blink = 0, False, False
+        self._help_job = None                           # minuteur du message d'aide temporaire
         self._glow_job, self._fade_job, self._cam_color = None, None, NEUTRAL
         self._setup_styles()
         self._build_ui()
@@ -182,7 +245,7 @@ class App(tk.Tk):
     def _build_ui(self):
         self.columnconfigure(0, weight=0)
         self.columnconfigure(1, weight=1)
-        self.rowconfigure(2, weight=1)
+        self.rowconfigure(3, weight=1)
 
         header = tk.Frame(self, bg=CARD)
         header.grid(row=0, column=0, columnspan=2, sticky="ew")
@@ -198,10 +261,15 @@ class App(tk.Tk):
         self.session_lbl = tk.Label(header, text="", fg=MUTED, bg=CARD, font=(FF, 10))
         self.session_lbl.pack(side="right")
         tk.Frame(self, bg=BORDER, height=1).grid(row=1, column=0, columnspan=2, sticky="ew")
+        # barre d'alerte : visible tant qu'un problème attend l'enseignant (aucun nom affiché)
+        self.alert_bar = tk.Label(self, text="", font=(FF_B, 11), anchor="w", padx=24, pady=9,
+                                  fg=LEVELS["warn"][0], bg=LEVELS["warn"][1])
+        self.alert_bar.grid(row=2, column=0, columnspan=2, sticky="ew")
+        self.alert_bar.grid_remove()
 
         # --- colonne gauche : caméra (cadre qui prend la couleur de l'état), commandes, consignes, résultat
         left = tk.Frame(self, bg=BG)
-        left.grid(row=2, column=0, sticky="ns", padx=(18, 10), pady=14)
+        left.grid(row=3, column=0, sticky="ns", padx=(18, 10), pady=14)
         self.cam_frame = tk.Frame(left, bg=NEUTRAL, padx=5, pady=5)
         self.cam_frame.pack(fill="x")
         holder = tk.Frame(self.cam_frame, width=VW, height=VH, bg="#0B1020")
@@ -245,11 +313,13 @@ class App(tk.Tk):
         self._banner("Aucun résultat pour l'instant", "idle")
         self._apply_status_raw("Contrôle arrêté", "Chargement…", "info", PLACEHOLDER_STEPS)
 
-        # --- colonne droite : présences (lecture seule)
+        # --- colonne droite : statistiques / tableau / « J'ai un problème » / note
         right = tk.Frame(self, bg=BG)
-        right.grid(row=2, column=1, sticky="nsew", padx=(10, 18), pady=14)
-        right.rowconfigure(1, weight=1)
+        right.grid(row=3, column=1, sticky="nsew", padx=(10, 18), pady=14)
+        right.rowconfigure(1, weight=1)          # le tableau (row=1) prend l'espace vertical
         right.columnconfigure(0, weight=1)
+
+        # row=0 : statistiques
         stats = tk.Frame(right, bg=BG)
         stats.grid(row=0, column=0, sticky="ew")
         self.stat_lbls = {}
@@ -264,6 +334,7 @@ class App(tk.Tk):
             self.stat_lbls[key].pack(pady=(8, 0))
             tk.Label(card, text=caption, bg=CARD, fg=MUTED, font=(FF, 10)).pack(pady=(0, 10))
 
+        # row=1 : tableau des présences (lecture seule)
         tbl = self._card(right)
         tbl.grid(row=1, column=0, sticky="nsew", pady=12)
         tbl.rowconfigure(0, weight=1)
@@ -283,12 +354,23 @@ class App(tk.Tk):
         self.tree.grid(row=0, column=0, sticky="nsew")
         sb.grid(row=0, column=1, sticky="ns")
 
+        # row=2 : « J'ai un problème » + son message, SOUS le tableau
+        helpbar = tk.Frame(right, bg=BG)
+        helpbar.grid(row=2, column=0, sticky="ew", pady=(0, 8))
+        self.btn_help = ttk.Button(helpbar, text="⚠  J'ai un problème",
+                                   command=self._report_dialog, state="disabled")
+        self.btn_help.pack(side="left")
+        self.help_lbl = tk.Label(helpbar, text="", bg=BG, fg=MUTED, font=(FF, 10), anchor="w",
+                                 wraplength=520, justify="left")
+        self.help_lbl.pack(side="left", padx=12)
+
+        # row=3 : note de bas de colonne
         tk.Label(right, text="Confirmation manuelle, annulation, export et réglages : réservés à "
                              "l'enseignant (bouton « Mode enseignant »).",
-                 bg=BG, fg=MUTED, font=(FF, 9), anchor="w").grid(row=2, column=0, sticky="ew")
+                 bg=BG, fg=MUTED, font=(FF, 9), anchor="w").grid(row=3, column=0, sticky="ew")
 
         self.footer = tk.Label(self, text="", bg=BG, fg=MUTED, font=(FF, 9), anchor="w")
-        self.footer.grid(row=3, column=0, columnspan=2, sticky="ew", padx=18, pady=(0, 8))
+        self.footer.grid(row=4, column=0, columnspan=2, sticky="ew", padx=18, pady=(0, 8))
         self._set_badge("En attente", "info")
 
     # ------------------------------------------------------------------ petits utilitaires UI
@@ -345,12 +427,121 @@ class App(tk.Tk):
         if key != self._status_key:
             self._status_key = key
             self._apply_status_raw(st.title, st.detail, st.level, st.steps or PLACEHOLDER_STEPS)
-        self.lockout_left = st.lockout_left
+        left = st.lockout_left
+        if left > 0 and not self._was_lockout:                       # le poste vient d'être bloqué
+            self._auto_alert("ANTIFRAUDE", f"poste bloqué {left} s après des échecs du test de reflet")
+        self._was_lockout, self.lockout_left = left > 0, left
 
     def _apply_threshold(self):
         value = round(self.threshold.get(), 2)
         if self.worker is not None:
             self.worker.threshold = value
+
+    # ------------------------------------------------------------------ notifications : problèmes signalés
+    def _set_help(self, text: str, level: str = "info", hold_ms: int = 0):
+        """Message à côté du bouton « J'ai un problème ». Avec hold_ms, il disparaît tout seul."""
+        if self._help_job is not None:
+            self.after_cancel(self._help_job)
+            self._help_job = None
+        self.help_lbl.configure(text=text, fg=LEVELS[level][0] if text else MUTED)
+        if hold_ms:
+            self._help_job = self.after(hold_ms, self._reset_help)
+
+    def _reset_help(self):
+        """Retour au message d'aide normal (ou « demande envoyée » s'il reste une demande ouverte)."""
+        self._help_job = None
+        if any(p.is_open and p.source == SOURCE_STUDENT for p in self.problems.items()):
+            self._set_help(HELP_PENDING, "ok")
+        else:
+            self._set_help(HELP_DEFAULT if self.engine is not None else "")
+
+    def _journal(self, issue: str, sid: str = None, details: str = ""):
+        if self.store is not None:
+            self.store.log_attempt(issue, sid, details=details)
+        else:
+            self._pending_events.append((issue, details))
+
+    def _diagnostic(self) -> str:
+        """Contexte joint à chaque signalement (texte seul, aucune image)."""
+        parts = ["caméra active" if self.worker is not None else "caméra arrêtée",
+                 f"seuil {self.threshold.get():.2f}"]
+        if self.lockout_left > 0:
+            parts.append(f"poste bloqué {self.lockout_left} s")
+        if self.store is not None:
+            fails = [r for r in self.store.events if r[2] in ("NON RECONNU", "REJETE")][-3:]
+            if fails:
+                parts.append("derniers échecs : " + ", ".join(
+                    r[2] + (f" (distance {r[4]})" if r[4] else "") for r in fails))
+        return " | ".join(parts)
+
+    def _report_dialog(self):
+        """Bouton étudiant « J'ai un problème »."""
+        if self.store is None:
+            return
+        choices = [(sid, self.roster.label(sid, self.show_names.get()))
+                   for sid, status, _, _ in self.store.rows() if status != STATUS_PRESENT]
+        if not choices:
+            messagebox.showinfo("J'ai un problème", "Tous les étudiants sont déjà présents.", parent=self)
+            return
+        dlg = ReportDialog(self, choices, STUDENT_REASONS)
+        self.wait_window(dlg)
+        if dlg.result:
+            self._submit_report(*dlg.result)
+
+    def _submit_report(self, sid: str, reason: str, comment: str):
+        problem, message = self.problems.report_student(sid, reason, comment, self._diagnostic())
+        if problem is None:
+            self._set_help(message, "warn", hold_ms=8000)
+            return
+        self._journal("PROBLEME_SIGNALE", sid, f"#{problem.id} {reason}"
+                      + (f" | {comment}" if comment else "") + f" | {problem.context}")
+        self._set_help(HELP_PENDING, "ok")
+        self._notify_teacher()
+
+    def _auto_alert(self, kind: str, details: str):
+        """Alerte du système (caméra, modèle, blocage, échecs répétés) : une seule alerte ouverte par type."""
+        problem, is_new = self.problems.report_system(kind, details)
+        if is_new:
+            self._journal("PROBLEME_SIGNALE", None, f"#{problem.id} [système] {problem.label} : {details}")
+            self._notify_teacher()
+
+    def _track_failures(self, r):
+        """Trois échecs de suite : alerte automatique à l'enseignant."""
+        if r.status == "PRESENT":
+            self._fail_streak = 0
+            return
+        self._fail_streak += 1
+        if self._fail_streak >= FAIL_ALERT:
+            distance = getattr(r, "distance", None)
+            dist = "" if distance is None else f", dernière distance {distance:.2f}"
+            self._auto_alert("ECHECS", f"{self._fail_streak} échecs consécutifs (dernier : {r.status}{dist}, "
+                                       f"seuil {self.threshold.get():.2f})")
+            self._set_help("Plusieurs échecs : l'enseignant a été prévenu. "
+                           "Vous pouvez aussi appuyer sur « J'ai un problème ».", "warn", hold_ms=15000)
+            self._fail_streak = 0
+
+    def _notify_teacher(self):
+        self._update_alert_bar()
+        self._update_teacher_btn()
+        self._beep()
+
+    def _beep(self):
+        if not self.sound_on.get():
+            return
+        try:
+            import winsound
+            winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+        except Exception:
+            self.bell()
+
+    def _update_alert_bar(self):
+        pending = self.problems.pending_count()
+        if pending:
+            self.alert_bar.configure(text=f"⚠  L'enseignant a été prévenu : {pending} demande(s) "
+                                          "en attente de traitement.")
+            self.alert_bar.grid()
+        else:
+            self.alert_bar.grid_remove()
 
     # ------------------------------------------------------------------ accès enseignant
     def _log_event(self, issue: str, details: str = ""):
@@ -411,10 +602,13 @@ class App(tk.Tk):
         self._update_teacher_btn()
 
     def _update_teacher_btn(self):
+        pending = self.problems.pending_count()
         if self.teacher.unlocked:
-            self.teacher_btn.configure(text=f"Verrouiller ({self.teacher.seconds_left()} s)")
+            self.teacher_btn.configure(text=f"Verrouiller ({self.teacher.seconds_left()} s)", style="Accent.TButton")
+        elif pending:
+            self.teacher_btn.configure(text=f"Mode enseignant ({pending})", style="Danger.TButton")
         else:
-            self.teacher_btn.configure(text="Mode enseignant")
+            self.teacher_btn.configure(text="Mode enseignant", style="Accent.TButton")
 
     def _tick(self):
         """Toutes les 500 ms : verrouillage automatique et état du bouton enseignant."""
@@ -425,6 +619,10 @@ class App(tk.Tk):
                 if win.winfo_exists():
                     win.destroy()
             self._update_teacher_btn()
+            if self.problems.pending_count():                  # la barre d'alerte clignote doucement
+                self._blink = not self._blink
+                fg, bg = LEVELS["warn"]
+                self.alert_bar.configure(fg=fg, bg=bg if self._blink else mix(bg, SOLID["warn"], 0.5))
         except Exception:
             traceback.print_exc()
         finally:
@@ -459,6 +657,7 @@ class App(tk.Tk):
             return
         if kind == "err":
             self._set_badge("Erreur de chargement", "error")
+            self._auto_alert("MODELE", a)
             messagebox.showerror("Chargement impossible", a, parent=self)
             return
         self.auth, self.engine = a, b
@@ -476,6 +675,8 @@ class App(tk.Tk):
             self.tree.insert("", "end", iid=sid, values=(sid, "", "", "", "", ""))
         self._refresh_table()
         self.btn_start.configure(state="normal")
+        self.btn_help.configure(state="normal")
+        self._set_help(HELP_DEFAULT)
         self.teacher_btn.configure(state="normal")
         self._set_badge("Prêt", "ok")
         self._apply_status_raw("Contrôle arrêté", "Cliquez sur « Démarrer le contrôle ».",
@@ -490,7 +691,7 @@ class App(tk.Tk):
         self.btn_stop.configure(state="normal" if running else "disabled")
         self.btn_restart.configure(state="normal" if running else "disabled")
         if not running:
-            self.lockout_left = 0
+            self.lockout_left, self._was_lockout = 0, False
             self._glow(None)
             self._set_badge("Prêt" if self.engine else "En attente", "ok" if self.engine else "info")
         else:
@@ -544,6 +745,7 @@ class App(tk.Tk):
             self.video.configure(image="", text="Caméra arrêtée")
             self._set_running(False)
             if err:
+                self._auto_alert("CAMERA", err)
                 messagebox.showerror("Caméra", err, parent=self)
             return
         s = w.session
@@ -593,6 +795,7 @@ class App(tk.Tk):
         else:
             self.store.log_attempt("REJETE", None, None, None, r.total_s, f"{r.reason} | {r.reflet_info}")
             self._banner("✖ REJETÉ — vivacité non confirmée", "error")
+        self._track_failures(r)
         self._refresh_table()
 
     def _refresh_table(self):
@@ -665,6 +868,23 @@ class App(tk.Tk):
             return False
         self.worker.send("unlock")
         self.store.log_attempt("DEBLOCAGE", details="levé par l'enseignant")
+        return True
+
+    @teacher_only
+    def t_resolve_problem(self, problem_id: int, status: str, note: str = "") -> bool:
+        """Clôture un problème (Traité ou Refusé). Réservé à l'enseignant."""
+        problem = self.problems.get(problem_id)
+        if problem is None or not self.problems.close(problem_id, status, note):
+            return False
+        self.store.log_attempt("PROBLEME_TRAITE" if status == DONE else "PROBLEME_REFUSE", problem.student_id,
+                               details=f"#{problem_id} {note}".strip())
+        self._update_alert_bar()
+        self._update_teacher_btn()
+        if problem.source == SOURCE_STUDENT:       # l'étudiant voit brièvement le résultat, puis le message normal revient
+            self._set_help("Votre problème a été traité par l'enseignant." if status == DONE
+                           else "Votre demande a été clôturée par l'enseignant.", "ok", hold_ms=8000)
+        else:
+            self._reset_help()
         return True
 
     @teacher_only
