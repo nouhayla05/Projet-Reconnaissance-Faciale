@@ -135,3 +135,74 @@
 2026-12-09 08:11:49;Séance;PRESENT;ID005;0.335;1.96;20.4;reflet 8/8 p=0.0002 rep=71.7% ret=0.15s
 2026-12-09 09:13:10;Séance;ACCES_ENSEIGNANT;;;;;
 2026-12-09 09:15:15;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-09 12:08:15;Séance;PRESENT;ID005;0.175;2.01;19.1;reflet 8/8 p=0.0002 rep=3.2% ret=0.15s
+2026-12-09 12:11:09;Séance;REJETE;;;;60.8;reflet incohérent avec la séquence émise | reflet 5/8 p=0.0730 rep=1.3% ret=0.12s
+2026-12-09 12:11:12;Séance;PROBLEME_SIGNALE;;;;;#1 [système] Blocage anti-fraude : poste bloqué 30 s après des échecs du test de reflet
+2026-12-09 12:11:27;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 12:11:52;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 12:12:02;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 12:12:12;Séance;DEBLOCAGE;;;;;levé par l'enseignant
+2026-12-09 12:12:25;Séance;PROBLEME_REFUSE;;;;;#1 Demande injustifiée
+2026-12-09 12:12:37;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 12:13:22;Séance;REJETE;;;;99.0;reflet trop faible ou absent (écran, vidéo ou lumière trop forte) | reflet 2/8 p=0.9476 rep=-0.6% ret=0.20s
+2026-12-09 12:13:24;Séance;PROBLEME_SIGNALE;;;;;#2 [système] Blocage anti-fraude : poste bloqué 30 s après des échecs du test de reflet
+2026-12-09 12:13:33;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 12:13:51;Séance;DEBLOCAGE;;;;;levé par l'enseignant
+2026-12-09 12:13:58;Séance;DEBLOCAGE;;;;;levé par l'enseignant
+2026-12-09 12:14:14;Séance;PROBLEME_REFUSE;;;;;#2 Demande injustifiée
+2026-12-09 12:14:15;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 12:14:53;Séance;REJETE;;;;60.6;reflet incohérent avec la séquence émise | reflet 6/8 p=0.0035 rep=2.5% ret=0.18s
+2026-12-09 12:14:53;Séance;PROBLEME_SIGNALE;;;;;#3 [système] Échecs répétés : 3 échecs consécutifs (dernier : REJETE, seuil 0.50)
+2026-12-09 12:14:55;Séance;PROBLEME_SIGNALE;;;;;#4 [système] Blocage anti-fraude : poste bloqué 30 s après des échecs du test de reflet
+2026-12-09 12:15:08;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 12:15:18;Séance;DEBLOCAGE;;;;;levé par l'enseignant
+2026-12-09 12:16:04;Séance;DOUBLON;ID005;0.175;2.13;45.8;déjà enregistré
+2026-12-09 12:16:21;Séance;PROBLEME_REFUSE;;;;;#3 Demande injustifiée
+2026-12-09 12:16:26;Séance;PROBLEME_TRAITE;;;;;#4 Problème résolu
+2026-12-09 12:16:58;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 12:46:30;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 12:47:38;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 12:49:22;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 12:50:30;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-09 13:04:27;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:06:50;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:07:01;Séance;PROBLEME_SIGNALE;ID004;;;;#1 Le test anti-écran échoue | caméra arrêtée | seuil 0.50
+2026-12-09 13:07:10;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:07:21;Séance;PROBLEME_TRAITE;ID004;;;;#1 Problème résolu
+2026-12-09 13:07:25;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:21:16;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:21:23;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:31:59;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:32:02;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:32:14;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:32:21;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:32:45;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:34:13;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-09 13:42:00;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:42:09;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:44:45;Séance;PIN_ECHEC;;;;;Code incorrect (4 essai(s) restant(s)).
+2026-12-09 13:44:54;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:45:23;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:45:31;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:45:40;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:46:05;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:48:08;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-09 13:48:32;Séance;PRESENT;ID005;0.264;1.52;43.7;reflet 6/8 p=0.0011 rep=2.4% ret=0.12s
+2026-12-09 13:49:25;Séance;REJETE;;;;46.2;reflet trop faible ou absent (écran, vidéo ou lumière trop forte) | reflet 6/8 p=0.0066 rep=1.0% ret=0.12s
+2026-12-09 13:49:28;Séance;PROBLEME_SIGNALE;;;;;#1 [système] Blocage anti-fraude : poste bloqué 30 s après des échecs du test de reflet
+2026-12-09 13:49:41;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:49:46;Séance;DEBLOCAGE;;;;;levé par l'enseignant
+2026-12-09 13:49:46;Séance;PROBLEME_TRAITE;;;;;#1 [auto] blocage levé par l'enseignant
+2026-12-09 13:50:33;Séance;ANNULATION;ID005;;;;annulée par l'enseignant : Marquée par erreur
+2026-12-09 13:50:43;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:50:58;Séance;PRESENT;ID005;0.144;1.05;71.5;reflet 7/8 p=0.0003 rep=3.2% ret=0.05s
+2026-12-09 13:55:39;Séance;PROBLEME_SIGNALE;ID003;;;;#1 Autre problème | caméra arrêtée | seuil 0.50
+2026-12-09 13:55:49;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:56:01;Séance;PROBLEME_TRAITE;ID003;;;;#1 Problème résolu
+2026-12-09 13:56:09;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 13:56:40;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 13:58:15;Séance;VERROUILLAGE_AUTO;;;;;inactivité
+2026-12-09 14:04:34;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 14:05:09;Séance;VERROUILLAGE;;;;;manuel
+2026-12-09 14:14:08;Séance;ACCES_ENSEIGNANT;;;;;
+2026-12-09 14:15:40;Séance;VERROUILLAGE_AUTO;;;;;inactivité

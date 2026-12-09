@@ -78,11 +78,18 @@ def apply_styles(root: tk.Misc) -> None:
                  background=SOFT, foreground=INK, focuscolor=SOFT)
     st.map("TButton", background=[("disabled", "#F3F4F9"), ("pressed", "#D6DBEE"), ("active", "#E2E6F4")],
            foreground=[("disabled", "#A4A9C2")])
-    for name, base, hover, press, fg in (("Primary", BLUE, "#4B59BD", "#3F4DAA", "white"),
-                                         ("Success", GREEN, "#287356", "#206147", "white"),
-                                         ("Danger", RED, "#AD424D", "#993943", "white"),
-                                         ("Accent", VIOLET, "#5E52B3", "#5146A0", "white"),
-                                         ("Light", SOFT, "#E2E6F4", "#D6DBEE", INK)):
+
+    # --- Styles de boutons colorés ------------------------------------------------------------
+    # (name, base, hover, press, foreground)
+    # Note : Problem utilise AMBER (ambre doux) + texte sombre pour rester lisible,
+    # au lieu de YELLOW importé de live_auth.py (qui donnait un rendu noir/illisible).
+    for name, base, hover, press, fg in (
+            ("Primary", BLUE, "#4B59BD", "#3F4DAA", "white"),
+            ("Success", GREEN, "#287356", "#206147", "white"),
+            ("Danger", RED, "#AD424D", "#993943", "white"),
+            ("Accent", VIOLET, "#5E52B3", "#5146A0", "white"),
+            ("Problem", AMBER, "#C4922E", "#A97A1C", "white"),
+            ("Light", SOFT, "#E2E6F4", "#D6DBEE", INK)):
         st.configure(f"{name}.TButton", background=base, foreground=fg, focuscolor=base)
         st.map(f"{name}.TButton",
                background=[("disabled", "#E3E6F1"), ("pressed", press), ("active", hover)],

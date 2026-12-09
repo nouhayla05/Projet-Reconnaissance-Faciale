@@ -20,7 +20,7 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from attendance_store import MODE_MANUAL, STATUS_PRESENT
-from problems import DONE, REFUSED, SOURCE_SYSTEM
+from problems import DONE, REFUSED, RESOLVED_AUTO, SOURCE_SYSTEM
 from Security import MIN_LENGTH
 
 from theme import BG, BLUE, BORDER, CARD, FF, FF_B, GREEN, MUTED, NAVY, TEXT, VIOLET, GradientStrip
@@ -215,22 +215,22 @@ class ActionDialog(tk.Toplevel):
 
 # =============================================================================== fenêtre
 class TeacherWindow(tk.Toplevel):
-    PRES_COLS = (("id", "Identifiant", 90), ("nom", "Nom", 130), ("prenom", "Prénom", 130),
-                 ("statut", "Statut", 130), ("heure", "Heure", 75), ("mode", "Mode", 95),
-                 ("distance", "Distance", 75), ("motif", "Motif / note", 200), ("evts", "Évén.", 55))
-    PROB_COLS = (("heure", "Heure", 75), ("statut", "Statut", 90), ("source", "Source", 80),
-                 ("etudiant", "Étudiant", 190), ("type", "Type", 210),
-                 ("contexte", "Contexte (joint automatiquement)", 340), ("comment", "Précision", 150))
-    JOUR_COLS = (("heure", "Horodatage", 140), ("seance", "Séance", 110), ("issue", "Événement", 125),
-                 ("id", "Identifiant", 85), ("nom", "Nom", 150), ("distance", "Distance", 70),
-                 ("reco", "Reco (s)", 65), ("total", "Total (s)", 70), ("details", "Détails", 300))
+    PRES_COLS = (("id", "Identifiant", 180), ("nom", "Nom", 180), ("prenom", "Prénom", 180),
+                 ("statut", "Statut", 180), ("heure", "Heure", 180), ("mode", "Mode", 180),
+                 ("distance", "Distance", 180), ("motif", "Motif / note", 150), ("evts", "Évén.", 210))
+    PROB_COLS = (("heure", "Heure", 200), ("statut", "Statut", 200), ("source", "Source", 200),
+                 ("etudiant", "Étudiant", 200), ("type", "Type", 200),
+                 ("contexte", "Contexte (joint automatiquement)", 300), ("comment", "Précision", 150))
+    JOUR_COLS = (("heure", "Horodatage", 180), ("seance", "Séance", 180), ("issue", "Événement", 250),
+                 ("id", "Identifiant", 180), ("nom", "Nom", 180), ("distance", "Distance", 180),
+                 ("reco", "Reco (s)", 180), ("total", "Total (s)", 180), ("details", "Détails", 200))
 
     def __init__(self, app):
         super().__init__(app, bg=BG)
         self.app = app
         self.title("Espace enseignant")
-        self.geometry("1060x680")
-        self.minsize(900, 560)
+        self.geometry("1923x1000")
+        self.maxsize(1900, 1060)
         self.protocol("WM_DELETE_WINDOW", app.close_teacher_space)
         self._job, self._key, self._busy = None, None, False
         self.pres_search, self.search = tk.StringVar(), tk.StringVar()
@@ -255,7 +255,7 @@ class TeacherWindow(tk.Toplevel):
         tk.Frame(self, bg=BORDER, height=1).pack(fill="x")
         tk.Label(header, text="Espace enseignant", fg=TEXT, bg=CARD,
                  font=(FF_B, 16)).pack(side="left", padx=22, pady=14)
-        ttk.Button(header, text="Verrouiller maintenant", style="Light.TButton",
+        ttk.Button(header, text="🔒 Verrouiller maintenant", style="Problem.TButton",
                    command=self.app.close_teacher_space).pack(side="right", padx=18, pady=10)
         self.countdown = tk.Label(header, text="", fg=MUTED, bg=CARD, font=(FF, 10))
         self.countdown.pack(side="right")
@@ -312,7 +312,7 @@ class TeacherWindow(tk.Toplevel):
                    command=self._do_mark).pack(side="left", padx=(0, 8))
         ttk.Button(bar, text="✖  Retirer la présence", style="Danger.TButton",
                    command=self._do_unmark).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Exporter le CSV de présence…", style="Primary.TButton", command=self._do_export_presence).pack(side="left")
+        ttk.Button(bar, text="📋 Exporter le CSV de présence…", style="Primary.TButton", command=self._do_export_presence).pack(side="left")
 
     def _build_problems(self, tab):
         top = tk.Frame(tab, bg=BG)
@@ -327,12 +327,15 @@ class TeacherWindow(tk.Toplevel):
         bar.pack(fill="x", pady=10)
         ttk.Button(bar, text="✔  Marquer présent et clore", style="Success.TButton",
                    command=self._do_problem_present).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Marquer comme traité", style="Primary.TButton",
+        ttk.Button(bar, text="🛠 Marquer comme traité", style="Primary.TButton",
                    command=self._do_problem_done).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Refuser", style="Danger.TButton",
+        ttk.Button(bar, text="❌ Refuser", style="Danger.TButton",
                    command=self._do_problem_refuse).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Lever le blocage…", command=self._do_unlock).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="Régler le seuil…",
+        # ▼ couleur modifiée : « Lever le blocage » passe en style Problem (alerte)
+        ttk.Button(bar, text="🚫 Lever le blocage…", style="Problem.TButton",
+                   command=self._do_unlock).pack(side="left", padx=(0, 8))
+        # ▼ couleur modifiée : « Régler le seuil » passe en style Accent (réglages)
+        ttk.Button(bar, text="🔧 Régler le seuil…", style="Accent.TButton",
                    command=lambda: self.nb.select(self.tab_settings)).pack(side="left")
 
     def _build_journal(self, tab):
@@ -352,7 +355,7 @@ class TeacherWindow(tk.Toplevel):
         frame.pack(fill="both", expand=True)
         bar = tk.Frame(tab, bg=BG)
         bar.pack(fill="x", pady=10)
-        ttk.Button(bar, text="Exporter le journal…", style="Primary.TButton", command=self._do_export_journal).pack(side="left")
+        ttk.Button(bar, text="📜 Exporter le journal…", style="Primary.TButton", command=self._do_export_journal).pack(side="left")
         tk.Label(bar, text="Les événements les plus récents sont en haut. Mise à jour automatique.",
                  bg=BG, fg=MUTED, font=(FF, 9)).pack(side="left", padx=12)
 
@@ -383,7 +386,7 @@ class TeacherWindow(tk.Toplevel):
         lock.pack(fill="x")
         self.lock_lbl = tk.Label(lock, text="", bg=CARD, fg=TEXT, font=(FF, 10))
         self.lock_lbl.pack(side="left", padx=14, pady=12)
-        self.btn_unlock = ttk.Button(lock, text="Lever le blocage anti-fraude", style="Accent.TButton", command=self._do_unlock,
+        self.btn_unlock = ttk.Button(lock, text="🚫 Lever le blocage anti-fraude", style="Accent.TButton", command=self._do_unlock,
                                      state="disabled")
         self.btn_unlock.pack(side="right", padx=14, pady=10)
 
@@ -462,7 +465,7 @@ class TeacherWindow(tk.Toplevel):
             if pb.is_open:
                 tag = ("bad",) if pb.source == SOURCE_SYSTEM else ("warn",)
             else:
-                tag = ("ok",) if pb.status == DONE else ("mute",)
+                tag = ("ok",) if pb.status in (DONE, RESOLVED_AUTO) else ("mute",)
             context = pb.context + (f"  (×{pb.count})" if pb.count > 1 else "")
             self.prob.insert("", "end", iid=str(pb.id), tags=tag,
                              values=(pb.when.strftime("%H:%M:%S"), pb.status, pb.source, who, pb.label,

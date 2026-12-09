@@ -24,6 +24,7 @@ from datetime import datetime
 from typing import Optional
 
 PENDING, DONE, REFUSED = "En attente", "Traité", "Refusé"
+RESOLVED_AUTO = "Résolu (auto)"             # le système a constaté que le problème a disparu
 SOURCE_STUDENT, SOURCE_SYSTEM = "Étudiant", "Système"
 MAX_COMMENT = 120
 
@@ -94,7 +95,7 @@ class ProblemBoard:
     # ---------------------------------------------------------------- traitement (enseignant)
     def close(self, problem_id: int, status: str, note: str = "") -> bool:
         problem = self.get(problem_id)
-        if problem is None or not problem.is_open or status not in (DONE, REFUSED):
+        if problem is None or not problem.is_open or status not in (DONE, REFUSED, RESOLVED_AUTO):
             return False
         problem.status, problem.note, problem.closed_at = status, note, datetime.now()
         self.version += 1
@@ -107,6 +108,10 @@ class ProblemBoard:
     def items(self, include_closed: bool = True) -> list:
         """Du plus ancien au plus récent."""
         return [p for p in self._problems if include_closed or p.is_open]
+
+    def open_system(self, kind: str) -> list:
+        """Alertes du système encore ouvertes pour ce type de problème."""
+        return [p for p in self._open() if p.source == SOURCE_SYSTEM and p.kind == kind]
 
     def pending_count(self) -> int:
         return len(self._open())

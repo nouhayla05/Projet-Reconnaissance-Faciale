@@ -37,11 +37,11 @@ import cv2
 from PIL import Image, ImageTk
 
 from attendance_store import MODE_AUTO, MODE_MANUAL, STATUS_PRESENT, AttendanceStore
-from problems import DONE, MAX_COMMENT, SOURCE_STUDENT, STUDENT_REASONS, ProblemBoard
+from problems import DONE, MAX_COMMENT, RESOLVED_AUTO, SOURCE_STUDENT, STUDENT_REASONS, ProblemBoard
 from roster import Roster
 from Security import PinStore
 from teacher_panel import PinDialog, TeacherSession, TeacherWindow, teacher_only
-from theme import (BANNER, BG, BLUE, BORDER, CARD, FF, FF_B, GREEN, LEVELS, MUTED, NAVY, NEUTRAL, RED, SOLID,
+from theme import (AMBER, BANNER, BG, BLUE, BORDER, CARD, FF, FF_B, GREEN, LEVELS, MUTED, NAVY, NEUTRAL, RED, SOLID,
                    STEP_ICON, TEXT, GradientStrip, apply_styles, mix)
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -125,7 +125,7 @@ class ReportDialog(tk.Toplevel):
         GradientStrip(self, height=3).pack(fill="x")
         tk.Label(self, text="Prévenir l'enseignant", bg=CARD, fg=NAVY,
                  font=(FF_B, 15)).pack(anchor="w", padx=24, pady=(20, 4))
-        tk.Label(self, text="Votre demande est transmise à l'enseignant, qui vérifiera et réglera le "
+        tk.Label(self, text="Votre demande est transmise à l'enseignant, qui vérifiera et règlera le "
                             "problème. Elle ne vous marque pas présent(e).",
                  bg=CARD, fg=MUTED, font=(FF, 10), wraplength=430, justify="left").pack(
             anchor="w", padx=24, pady=(0, 12))
@@ -355,9 +355,10 @@ class App(tk.Tk):
         sb.grid(row=0, column=1, sticky="ns")
 
         # row=2 : « J'ai un problème » + son message, SOUS le tableau
+        # ⚠ ttk.Button n'accepte PAS bg= : on utilise un style ttk personnalisé (Problem.TButton)
         helpbar = tk.Frame(right, bg=BG)
         helpbar.grid(row=2, column=0, sticky="ew", pady=(0, 8))
-        self.btn_help = ttk.Button(helpbar, text="⚠  J'ai un problème",
+        self.btn_help = ttk.Button(helpbar, text="⚠  J'ai un problème", style="Problem.TButton",
                                    command=self._report_dialog, state="disabled")
         self.btn_help.pack(side="left")
         self.help_lbl = tk.Label(helpbar, text="", bg=BG, fg=MUTED, font=(FF, 10), anchor="w",
@@ -430,6 +431,8 @@ class App(tk.Tk):
         left = st.lockout_left
         if left > 0 and not self._was_lockout:                       # le poste vient d'être bloqué
             self._auto_alert("ANTIFRAUDE", f"poste bloqué {left} s après des échecs du test de reflet")
+        elif left == 0 and self.problems.open_system("ANTIFRAUDE"):   # blocage terminé ou levé
+            self._auto_resolve("ANTIFRAUDE", "blocage terminé : le poste est de nouveau disponible")
         self._was_lockout, self.lockout_left = left > 0, left
 
     def _apply_threshold(self):
@@ -505,10 +508,25 @@ class App(tk.Tk):
             self._journal("PROBLEME_SIGNALE", None, f"#{problem.id} [système] {problem.label} : {details}")
             self._notify_teacher()
 
+    def _auto_resolve(self, kind: str, note: str):
+        """Ferme tout seul une alerte du système dont la cause a disparu (blocage terminé, caméra
+        rétablie, reconnaissance de nouveau fonctionnelle). L'alerte disparaît de l'écran et reste
+        dans le journal (PROBLEME_TRAITE, marqué [auto])."""
+        changed = False
+        for problem in self.problems.open_system(kind):
+            if self.problems.close(problem.id, RESOLVED_AUTO, note):
+                self._journal("PROBLEME_TRAITE", None, f"#{problem.id} [auto] {note}")
+                changed = True
+        if changed:
+            self._update_alert_bar()
+            self._update_teacher_btn()
+            self._reset_help()
+
     def _track_failures(self, r):
         """Trois échecs de suite : alerte automatique à l'enseignant."""
         if r.status == "PRESENT":
             self._fail_streak = 0
+            self._auto_resolve("ECHECS", "reconnaissance rétablie : une présence vient d'être enregistrée")
             return
         self._fail_streak += 1
         if self._fail_streak >= FAIL_ALERT:
@@ -604,11 +622,11 @@ class App(tk.Tk):
     def _update_teacher_btn(self):
         pending = self.problems.pending_count()
         if self.teacher.unlocked:
-            self.teacher_btn.configure(text=f"Verrouiller ({self.teacher.seconds_left()} s)", style="Accent.TButton")
+            self.teacher_btn.configure(text=f"🔒 Verrouiller ({self.teacher.seconds_left()} s)", style="Accent.TButton")
         elif pending:
-            self.teacher_btn.configure(text=f"Mode enseignant ({pending})", style="Danger.TButton")
+            self.teacher_btn.configure(text=f"👨🏼‍🏫 Mode enseignant ({pending})", style="Danger.TButton")
         else:
-            self.teacher_btn.configure(text="Mode enseignant", style="Accent.TButton")
+            self.teacher_btn.configure(text="👨🏼‍🏫 Mode enseignant", style="Accent.TButton")
 
     def _tick(self):
         """Toutes les 500 ms : verrouillage automatique et état du bouton enseignant."""
@@ -760,6 +778,8 @@ class App(tk.Tk):
             self._last_seq = snap[0]
             _, image, status = snap
             self._apply_status(status)
+            if self.problems.open_system("CAMERA"):                      # des images arrivent de nouveau
+                self._auto_resolve("CAMERA", "caméra rétablie : les images arrivent de nouveau")
             if time.time() - self._last_img_t >= 0.03:
                 self._show_frame(image)
                 self._last_img_t = time.time()
@@ -868,6 +888,7 @@ class App(tk.Tk):
             return False
         self.worker.send("unlock")
         self.store.log_attempt("DEBLOCAGE", details="levé par l'enseignant")
+        self._auto_resolve("ANTIFRAUDE", "blocage levé par l'enseignant")
         return True
 
     @teacher_only
