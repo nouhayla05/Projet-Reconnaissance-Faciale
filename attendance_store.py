@@ -188,7 +188,19 @@ class AttendanceStore:
         except OSError:
             pass
         return rows
+    
+    def ensure_student(self, sid: str):
+        """Ajoute un étudiant au registre s'il n'y est pas (sans le marquer présent)."""
+        if sid not in self.records and sid not in self.ids():
+            self._order = sorted(set(self._order) | {sid})
+            self._save()
 
+    def remove_student(self, sid: str):
+        """Retire un étudiant du registre (sans toucher aux autres)."""
+        self._order = [s for s in self._order if s != sid]
+        self.records.pop(sid, None)
+        self._save()
+        
     def export_journal(self, dest: str, all_sessions: bool = False) -> bool:
         """Écrit une copie du journal à l'emplacement choisi par l'enseignant."""
         tmp = dest + ".tmp"

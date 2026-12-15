@@ -282,7 +282,7 @@ class LivenessChallenge:
                 self._closed_frames, self._closed_min = 0, 1.0
             elif self._closed_since is not None:       # fermés puis rouverts = clignement
                 # validé si >= 2 images fermées, ou 1 seule image mais très profonde (anti-bruit)
-                if self._closed_frames >= 2 or self._closed_min < 0.5 * self.baseline:
+                if self._closed_frames >= 1 or self._closed_min < 0.5 * self.baseline:
                     self._advance(now)
                     return self.phase
                 self._closed_since, self._closed_frames, self._closed_min = None, 0, 1.0

@@ -5,7 +5,8 @@ Contenu :
     teacher_only     décorateur : la méthode refuse de s'exécuter si le mode enseignant est verrouillé
     PinDialog        saisie / création du code (utilise PinStore de Security.py)
     ActionDialog     confirmation d'une action sensible, avec motif
-    TeacherWindow    fenêtre à 4 onglets : Présences | Problèmes | Journal des événements | Réglages
+    CaptureDialog    capture de 25 photos webcam pour enrôler un étudiant
+    TeacherWindow    fenêtre à 5 onglets : Présences | Problèmes | Journal | Étudiants | Réglages
 
 Principe de sécurité : les actions sensibles sont des méthodes de l'application protégées par
 @teacher_only. Même si un bouton était accessible par erreur, la méthode vérifie elle-même
@@ -15,11 +16,16 @@ elle est détruite (verrouillage), ils disparaissent avec elle.
 from __future__ import annotations
 
 import functools
+import os
 import time
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
+
+import cv2
+from PIL import Image, ImageTk
 
 from attendance_store import MODE_MANUAL, STATUS_PRESENT
+from enrollment import N_CAPTURES
 from problems import DONE, REFUSED, RESOLVED_AUTO, SOURCE_SYSTEM
 from Security import MIN_LENGTH
 
@@ -35,19 +41,20 @@ PROBLEM_DONE_REASONS = ["Problème résolu", "Aucune action nécessaire", "Autre
 PROBLEM_REFUSE_REASONS = ["Demande injustifiée", "Doublon", "Fraude suspectée", "Autre"]
 REMOVE_REASONS = ["Marquée par erreur", "Présence contestée à l'appel oral",
                   "Fraude suspectée", "Autre"]
+REMOVE_STUDENT_REASONS = ["Fin de scolarité", "Étudiant radié", "Erreur d'enrôlement", "Autre"]
+REENROLL_REASONS = ["Anciennes photos de mauvaise qualité", "Changement d'apparence",
+                    "Correction d'un enrôlement", "Autre"]
 
-# couleur des lignes du journal selon le type d'événement
 ISSUE_TAGS = {"PRESENT": "ok", "MANUEL": "warn", "ANNULATION": "bad", "REJETE": "bad",
               "NON RECONNU": "bad", "PIN_ECHEC": "bad", "ACCES_REFUSE": "bad",
               "DOUBLON": "mute", "VERROUILLAGE": "mute", "VERROUILLAGE_AUTO": "mute",
               "DEBLOCAGE": "info", "EXPORT": "info", "ACCES_ENSEIGNANT": "info", "PIN_DEFINI": "info",
-              "PROBLEME_SIGNALE": "warn", "PROBLEME_TRAITE": "ok", "PROBLEME_REFUSE": "mute"}
+              "PROBLEME_SIGNALE": "warn", "PROBLEME_TRAITE": "ok", "PROBLEME_REFUSE": "mute",
+              "AJOUT_ETUDIANT": "ok", "SUPPRESSION_ETUDIANT": "bad", "REENROLLEMENT_ETUDIANT": "warn"}
 
 
 # =============================================================================== session
 class TeacherSession:
-    """État « enseignant déverrouillé ». L'horloge est monotone (insensible au changement d'heure)."""
-
     def __init__(self, pin_store, timeout: int = TIMEOUT_SECONDS, on_event=None):
         self.pin = pin_store
         self.timeout = timeout
@@ -63,7 +70,6 @@ class TeacherSession:
         return max(0, int(self._until - time.monotonic() + 0.999)) if self.unlocked else 0
 
     def touch(self):
-        """Toute action de l'enseignant repousse le verrouillage automatique."""
         if self.unlocked:
             self._until = time.monotonic() + self.timeout
 
@@ -81,7 +87,6 @@ class TeacherSession:
         return ok, message
 
     def grant(self, issue: str = "ACCES_ENSEIGNANT"):
-        """Accès accordé sans vérification (juste après la création du code)."""
         self._open()
         self.on_event(issue)
 
@@ -92,14 +97,12 @@ class TeacherSession:
         self._announced = False
 
     def poll(self):
-        """À appeler régulièrement : inscrit au journal un verrouillage par inactivité."""
         if self._announced and not self.unlocked:
             self._announced = False
             self.on_event("VERROUILLAGE_AUTO", "inactivité")
 
 
 def teacher_only(method):
-    """Décorateur pour les méthodes de l'application (qui doit avoir `teacher` et `_log_event`)."""
     @functools.wraps(method)
     def wrapper(self, *args, **kwargs):
         if not self.teacher.unlocked:
@@ -119,9 +122,6 @@ def _center(win: tk.Toplevel, master: tk.Misc):
 
 
 class PinDialog(tk.Toplevel):
-    """Saisie du code (verify = fonction (pin) -> (ok, message)) ou création (create=True).
-    result : True (code correct) / le nouveau code (création) / None (annulé)."""
-
     def __init__(self, master, create: bool = False, verify=None, intro: str = ""):
         super().__init__(master, bg=CARD)
         self.create, self.verify, self.result = create, verify, None
@@ -181,8 +181,6 @@ class PinDialog(tk.Toplevel):
 
 
 class ActionDialog(tk.Toplevel):
-    """Confirmation d'une action sensible, avec choix d'un motif (si `reasons` est fourni)."""
-
     def __init__(self, master, title: str, message: str, reasons=None,
                  confirm_text: str = "Confirmer", danger: bool = False):
         super().__init__(master, bg=CARD)
@@ -213,6 +211,119 @@ class ActionDialog(tk.Toplevel):
         self.destroy()
 
 
+# =============================================================================== capture webcam
+POSE_HINTS = [
+    "1. De face, regardez la caméra",
+    "2. Tournez la tête à GAUCHE",
+    "3. Tournez la tête à DROITE",
+    "4. Légèrement vers le HAUT",
+    "5. Légèrement vers le BAS",
+    "6. De face, souriez",
+    "7. De face, expression neutre",
+]
+
+
+class CaptureDialog(tk.Toplevel):
+    """Capture N_CAPTURES photos webcam pour l'enrôlement d'un étudiant."""
+
+    def __init__(self, master, sid: str, detector, target: int = N_CAPTURES):
+        super().__init__(master, bg=CARD)
+        self.sid, self.detector, self.target = sid, detector, target
+        self.images: list = []
+        self.cancelled = False
+        self._cap = None
+        self._photo = None
+        self._job = None
+
+        self.title(f"Capture — {sid}")
+        self.geometry("720x620")
+        self.resizable(False, False)
+        self.transient(master)
+
+        tk.Label(self, text=f"Enrôlement de {sid}", bg=CARD, fg=NAVY,
+                 font=(FF_B, 15)).pack(anchor="w", padx=18, pady=(14, 2))
+        self.hint = tk.Label(self, text=POSE_HINTS[0], bg=CARD, fg=TEXT, font=(FF, 11))
+        self.hint.pack(anchor="w", padx=18)
+
+        self.video = tk.Label(self, bg="#0B1020", width=640, height=360)
+        self.video.pack(padx=18, pady=(8, 4))
+
+        self.counter = tk.Label(self, text=f"0 / {self.target}", bg=CARD, fg=BLUE,
+                                font=(FF_B, 12))
+        self.counter.pack(anchor="w", padx=18)
+
+        bar = tk.Frame(self, bg=CARD)
+        bar.pack(fill="x", padx=18, pady=12)
+        self.btn_shot = ttk.Button(bar, text="📷  Capturer (Espace)", style="Success.TButton",
+                                   command=self._shot)
+        self.btn_shot.pack(side="left")
+        ttk.Button(bar, text="Annuler", command=self._cancel).pack(side="right")
+
+        self.protocol("WM_DELETE_WINDOW", self._cancel)
+        self.bind("<space>", lambda e: self._shot())
+        _center(self, master)
+        self.grab_set()
+
+        self._cap = cv2.VideoCapture(self.app_camera())
+        if not self._cap.isOpened():
+            self._cap = None
+            messagebox.showerror("Caméra", "Impossible d'ouvrir la webcam.", parent=self)
+            self._cancel()
+            return
+        self._job = self.after(30, self._pump)
+
+    def app_camera(self) -> int:
+        try:
+            return int(self.master.app.args.camera)
+        except Exception:
+            return 0
+
+    def _pump(self):
+        if self._cap is None or not self.winfo_exists():
+            return
+        ok, frame = self._cap.read()
+        if ok:
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            img = Image.fromarray(rgb).resize((640, 360))
+            self._photo = ImageTk.PhotoImage(img)
+            self.video.configure(image=self._photo)
+        self._job = self.after(30, self._pump)
+
+    def _shot(self):
+        if self._cap is None:
+            return
+        ok, frame = self._cap.read()
+        if not ok:
+            return
+        self.images.append(frame.copy())
+        n = len(self.images)
+        self.counter.configure(text=f"{n} / {self.target}")
+        pose = POSE_HINTS[min(n, len(POSE_HINTS) - 1) % len(POSE_HINTS)]
+        self.hint.configure(text=f"Photo {n}/{self.target} capturée. {pose}")
+        if n >= self.target:
+            self._finish()
+
+    def _finish(self):
+        self._close_camera()
+        self.destroy()
+
+    def _cancel(self):
+        self.cancelled = True
+        self._close_camera()
+        self.destroy()
+
+    def _close_camera(self):
+        if self._job is not None:
+            try:
+                self.after_cancel(self._job)
+            except Exception:
+                pass
+            self._job = None
+        if self._cap is not None:
+            self._cap.release()
+            self._cap = None
+
+
 # =============================================================================== fenêtre
 class TeacherWindow(tk.Toplevel):
     PRES_COLS = (("id", "Identifiant", 180), ("nom", "Nom", 180), ("prenom", "Prénom", 180),
@@ -224,6 +335,8 @@ class TeacherWindow(tk.Toplevel):
     JOUR_COLS = (("heure", "Horodatage", 180), ("seance", "Séance", 180), ("issue", "Événement", 250),
                  ("id", "Identifiant", 180), ("nom", "Nom", 180), ("distance", "Distance", 180),
                  ("reco", "Reco (s)", 180), ("total", "Total (s)", 180), ("details", "Détails", 200))
+    STUD_COLS = (("id", "Identifiant", 120), ("nom", "Nom", 180), ("prenom", "Prénom", 180),
+                 ("enrolled", "Enrôlé", 100), ("photos", "Photos", 100))
 
     def __init__(self, app):
         super().__init__(app, bg=BG)
@@ -236,9 +349,12 @@ class TeacherWindow(tk.Toplevel):
         self.pres_search, self.search = tk.StringVar(), tk.StringVar()
         self.issue, self.scope = tk.StringVar(value=ALL_ISSUES), tk.StringVar(value=SCOPE_SESSION)
         self.show_closed = tk.BooleanVar(value=False)
+        self.new_id, self.new_first, self.new_last = tk.StringVar(), tk.StringVar(), tk.StringVar()
+        self._pending_images: list = []
+        self._pending_sid: str = ""
         self._last_pending = 0
         self._build()
-        for ev in ("<Key>", "<Button>", "<Motion>"):          # toute activité repousse le verrouillage
+        for ev in ("<Key>", "<Button>", "<Motion>"):
             self.bind(ev, self._touch, add="+")
         for var in (self.pres_search, self.search, self.issue, self.scope, self.show_closed):
             var.trace_add("write", lambda *a: self._refresh(force=True))
@@ -270,6 +386,8 @@ class TeacherWindow(tk.Toplevel):
         self.tab_problems = self._tab(nb, "  Problèmes  ")
         self._build_problems(self.tab_problems)
         self._build_journal(self._tab(nb, "  Journal des événements  "))
+        self.tab_students = self._tab(nb, "  Étudiants  ")
+        self._build_students(self.tab_students)
         self.tab_settings = self._tab(nb, "  Réglages  ")
         self._build_settings(self.tab_settings)
 
@@ -312,7 +430,8 @@ class TeacherWindow(tk.Toplevel):
                    command=self._do_mark).pack(side="left", padx=(0, 8))
         ttk.Button(bar, text="✖  Retirer la présence", style="Danger.TButton",
                    command=self._do_unmark).pack(side="left", padx=(0, 8))
-        ttk.Button(bar, text="📋 Exporter le CSV de présence…", style="Primary.TButton", command=self._do_export_presence).pack(side="left")
+        ttk.Button(bar, text="📋 Exporter le CSV de présence…", style="Primary.TButton",
+                   command=self._do_export_presence).pack(side="left")
 
     def _build_problems(self, tab):
         top = tk.Frame(tab, bg=BG)
@@ -331,10 +450,8 @@ class TeacherWindow(tk.Toplevel):
                    command=self._do_problem_done).pack(side="left", padx=(0, 8))
         ttk.Button(bar, text="❌ Refuser", style="Danger.TButton",
                    command=self._do_problem_refuse).pack(side="left", padx=(0, 8))
-        # ▼ couleur modifiée : « Lever le blocage » passe en style Problem (alerte)
         ttk.Button(bar, text="🚫 Lever le blocage…", style="Problem.TButton",
                    command=self._do_unlock).pack(side="left", padx=(0, 8))
-        # ▼ couleur modifiée : « Régler le seuil » passe en style Accent (réglages)
         ttk.Button(bar, text="🔧 Régler le seuil…", style="Accent.TButton",
                    command=lambda: self.nb.select(self.tab_settings)).pack(side="left")
 
@@ -355,8 +472,66 @@ class TeacherWindow(tk.Toplevel):
         frame.pack(fill="both", expand=True)
         bar = tk.Frame(tab, bg=BG)
         bar.pack(fill="x", pady=10)
-        ttk.Button(bar, text="📜 Exporter le journal…", style="Primary.TButton", command=self._do_export_journal).pack(side="left")
+        ttk.Button(bar, text="📜 Exporter le journal…", style="Primary.TButton",
+                   command=self._do_export_journal).pack(side="left")
         tk.Label(bar, text="Les événements les plus récents sont en haut. Mise à jour automatique.",
+                 bg=BG, fg=MUTED, font=(FF, 9)).pack(side="left", padx=12)
+
+    # --- onglet Étudiants ---------------------------------------------------------------------
+    def _build_students(self, tab):
+        form = tk.Frame(tab, bg=CARD, highlightbackground=BORDER, highlightthickness=1)
+        form.pack(fill="x", pady=(10, 6))
+        form.columnconfigure(1, weight=1)
+        form.columnconfigure(3, weight=1)
+        form.columnconfigure(5, weight=1)
+
+        tk.Label(form, text="Identifiant :", bg=CARD, fg=TEXT, font=(FF, 10)).grid(
+            row=0, column=0, sticky="w", padx=(14, 4), pady=(12, 4))
+        ttk.Entry(form, textvariable=self.new_id, width=14).grid(row=0, column=1, sticky="ew", padx=4, pady=(12, 4))
+        tk.Label(form, text="Nom :", bg=CARD, fg=TEXT, font=(FF, 10)).grid(
+            row=0, column=2, sticky="w", padx=(14, 4), pady=(12, 4))
+        ttk.Entry(form, textvariable=self.new_last, width=18).grid(row=0, column=3, sticky="ew", padx=4, pady=(12, 4))
+        tk.Label(form, text="Prénom :", bg=CARD, fg=TEXT, font=(FF, 10)).grid(
+            row=0, column=4, sticky="w", padx=(14, 4), pady=(12, 4))
+        ttk.Entry(form, textvariable=self.new_first, width=18).grid(row=0, column=5, sticky="ew", padx=(4, 14), pady=(12, 4))
+
+        bar = tk.Frame(form, bg=CARD)
+        bar.grid(row=1, column=0, columnspan=6, sticky="w", padx=14, pady=(4, 12))
+        ttk.Button(bar, text=f"📷  Capturer {N_CAPTURES} photos", style="Primary.TButton",
+                   command=self._do_capture).pack(side="left", padx=(0, 8))
+        self.btn_save_student = ttk.Button(bar, text="💾  Enregistrer l'étudiant", style="Success.TButton",
+                                           command=self._do_save_student, state="disabled")
+        self.btn_save_student.pack(side="left", padx=(0, 8))
+        self.capture_info = tk.Label(bar, text="Aucune capture en attente.", bg=CARD, fg=MUTED, font=(FF, 10))
+        self.capture_info.pack(side="left", padx=12)
+
+        # Active / désactive automatiquement le bouton Enregistrer selon l'état du formulaire
+        def _refresh_save_state(*_):
+            sid = self.new_id.get().strip().upper()
+            first = self.new_first.get().strip()
+            last = self.new_last.get().strip()
+            has_fields = bool(sid and first and last)
+            enrolled = sid in self.app.roster.enrolled if sid else False
+            has_capture = bool(self._pending_images and self._pending_sid == sid)
+            # Actif si : (nouvel étudiant avec capture) OU (étudiant existant avec champs remplis)
+            if has_capture or (enrolled and has_fields):
+                self.btn_save_student.configure(state="normal")
+            else:
+                self.btn_save_student.configure(state="disabled")
+        for var in (self.new_id, self.new_first, self.new_last):
+            var.trace_add("write", _refresh_save_state)
+
+        frame, self.stud = self._make_tree(tab, self.STUD_COLS)
+        frame.pack(fill="both", expand=True)
+        bar2 = tk.Frame(tab, bg=BG)
+        bar2.pack(fill="x", pady=10)
+        ttk.Button(bar2, text="📷  Ré-enrôler l'étudiant sélectionné", style="Accent.TButton",
+                   command=self._do_reenroll).pack(side="left", padx=(0, 8))
+        ttk.Button(bar2, text="🗑  Supprimer l'étudiant", style="Danger.TButton",
+                   command=self._do_remove_student).pack(side="left", padx=(0, 8))
+        ttk.Button(bar2, text="✏️  Charger dans le formulaire", style="Primary.TButton",
+                   command=self._do_load_student).pack(side="left", padx=(0, 8))
+        tk.Label(bar2, text="La suppression retire les photos, l'embedding et la ligne de la liste.",
                  bg=BG, fg=MUTED, font=(FF, 9)).pack(side="left", padx=12)
 
     def _build_settings(self, tab):
@@ -386,8 +561,8 @@ class TeacherWindow(tk.Toplevel):
         lock.pack(fill="x")
         self.lock_lbl = tk.Label(lock, text="", bg=CARD, fg=TEXT, font=(FF, 10))
         self.lock_lbl.pack(side="left", padx=14, pady=12)
-        self.btn_unlock = ttk.Button(lock, text="🚫 Lever le blocage anti-fraude", style="Accent.TButton", command=self._do_unlock,
-                                     state="disabled")
+        self.btn_unlock = ttk.Button(lock, text="🚫 Lever le blocage anti-fraude", style="Accent.TButton",
+                                     command=self._do_unlock, state="disabled")
         self.btn_unlock.pack(side="right", padx=14, pady=10)
 
     # ---------------------------------------------------------------- rafraîchissement
@@ -420,7 +595,10 @@ class TeacherWindow(tk.Toplevel):
         store = self.app.store
         if store is None or self._busy:
             return
-        key = (store.version, self.app.problems.version, self.show_closed.get(),
+        key = (store.version,
+               self.app.problems.version,
+               getattr(self.app, "students_version", 0),
+               self.show_closed.get(),
                self.pres_search.get(), self.search.get(), self.issue.get(), self.scope.get())
         if key == self._key and not force:
             return
@@ -429,7 +607,11 @@ class TeacherWindow(tk.Toplevel):
             self._fill_presences()
             self._fill_problems()
             self._fill_journal()
-            self._key = (store.version, self.app.problems.version, self.show_closed.get(),
+            self._fill_students()
+            self._key = (store.version,
+                         self.app.problems.version,
+                         getattr(self.app, "students_version", 0),
+                         self.show_closed.get(),
                          self.pres_search.get(), self.search.get(), self.issue.get(), self.scope.get())
         finally:
             self._busy = False
@@ -460,7 +642,7 @@ class TeacherWindow(tk.Toplevel):
         board, roster = self.app.problems, self.app.roster
         keep = self._selected_problem_id()
         self.prob.delete(*self.prob.get_children())
-        for pb in reversed(board.items(include_closed=self.show_closed.get())):      # plus récent en haut
+        for pb in reversed(board.items(include_closed=self.show_closed.get())):
             who = "—" if pb.student_id is None else f"{pb.student_id} {roster.names.get(pb.student_id, '')}".strip()
             if pb.is_open:
                 tag = ("bad",) if pb.source == SOURCE_SYSTEM else ("warn",)
@@ -485,7 +667,7 @@ class TeacherWindow(tk.Toplevel):
         wanted, needle = self.issue.get(), self.search.get().strip().lower()
         self.jour.delete(*self.jour.get_children())
         shown = 0
-        for r in reversed(rows):                                  # plus récent en haut
+        for r in reversed(rows):
             name = roster.names.get(r[3], "")
             if wanted != ALL_ISSUES and r[2] != wanted:
                 continue
@@ -499,6 +681,23 @@ class TeacherWindow(tk.Toplevel):
                 break
         self.journal_count.configure(text=f"{shown} ligne(s) affichée(s) sur {len(rows)}")
 
+    def _fill_students(self):
+        try:
+            rows = self.app.student_list()
+        except Exception as exc:
+            self._msg(f"Liste des étudiants impossible : {type(exc).__name__} : {exc}", True)
+            return
+        keep = self.stud.selection()
+        self.stud.delete(*self.stud.get_children())
+        for r in rows:
+            tag = ("ok",) if r["enrolled"] else ("mute",)
+            self.stud.insert("", "end", iid=r["id"], tags=tag,
+                             values=(r["id"], r["last"], r["first"],
+                                     "✅ Oui" if r["enrolled"] else "❌ Non", r["n_photos"]))
+        for iid in keep:
+            if self.stud.exists(iid):
+                self.stud.selection_set(iid)
+
     # ---------------------------------------------------------------- actions
     def _msg(self, text: str, error: bool = False):
         self.status.configure(text=text, fg="#C5221F" if error else "#1E8E3E")
@@ -507,16 +706,20 @@ class TeacherWindow(tk.Toplevel):
         sel = self.pres.selection()
         return sel[0] if sel else None
 
+    def _selected_student_id(self):
+        sel = self.stud.selection()
+        return sel[0] if sel else None
+
     def _label(self, sid: str) -> str:
         return self.app.roster.label(sid, True)
 
     def _denied(self, result) -> bool:
-        """Une méthode protégée renvoie None si le mode enseignant s'est verrouillé entre-temps."""
         if result is None:
             self.app.close_teacher_space()
             return True
         return False
 
+    # --- actions présences --------------------------------------------------------------------
     def _do_mark(self):
         sid = self._selected_sid()
         if not sid:
@@ -550,12 +753,12 @@ class TeacherWindow(tk.Toplevel):
                 if not self._denied(result):
                     self._msg(f"Présence retirée : {self._label(sid)}")
 
+    # --- actions problèmes --------------------------------------------------------------------
     def _selected_problem_id(self):
         sel = self.prob.selection()
         return int(sel[0]) if sel else None
 
     def _open_problem(self):
-        """Le problème sélectionné s'il est ouvert, sinon None (avec un message)."""
         pid = self._selected_problem_id()
         problem = None if pid is None else self.app.problems.get(pid)
         if problem is None:
@@ -642,3 +845,190 @@ class TeacherWindow(tk.Toplevel):
     def _on_threshold(self, _value=None):
         self.thr_lbl.configure(text=f"{self.app.threshold.get():.2f}")
         self.app.t_set_threshold()
+
+    # --- actions étudiants --------------------------------------------------------------------
+    def _validate_id(self, sid: str) -> bool:
+        sid = sid.strip().upper()
+        if not sid.startswith("ID") or not sid[2:].isdigit() or len(sid) < 4:
+            self._msg("Identifiant invalide : format IDxxx (ex. ID008).", True)
+            return False
+        return True
+
+    def _do_capture(self):
+        if self.app.worker is not None:
+            self._msg("Arrêtez le contrôle en cours avant d'enrôler un étudiant.", True)
+            return
+        sid = self.new_id.get().strip().upper()
+        if not self._validate_id(sid):
+            return
+        if self._pending_sid and self._pending_sid != sid:
+            self._pending_images, self._pending_sid = [], ""
+            self.btn_save_student.configure(state="disabled")
+            self.capture_info.configure(text="Aucune capture en attente.", fg=MUTED)
+        dlg = CaptureDialog(self, sid, self.app.engine.detector, target=N_CAPTURES)
+        self.wait_window(dlg)
+        if dlg.cancelled or not dlg.images:
+            self._msg("Capture annulée.", True)
+            return
+        self._pending_images = dlg.images
+        self._pending_sid = sid
+        self.capture_info.configure(
+            text=f"{len(dlg.images)} photo(s) prêtes pour {sid} — cliquez « Enregistrer l'étudiant ».",
+            fg=GREEN)
+        # Le bouton Enregistrer sera activé par le trace dès que Nom + Prénom sont remplis,
+        # ou immédiatement si l'étudiant existe déjà (cas ré-enrôlement).
+        first, last = self.new_first.get().strip(), self.new_last.get().strip()
+        enrolled = sid in self.app.roster.enrolled
+        if (first and last) or enrolled:
+            self.btn_save_student.configure(state="normal")
+        self._msg(f"Capture terminée pour {sid}.")
+
+    def _do_save_student(self):
+        """Enregistre un nouvel étudiant OU met à jour un étudiant existant (noms, ou ré-enrôlement)."""
+        if self.app.worker is not None:
+            self._msg("Arrêtez le contrôle en cours avant d'enrôler un étudiant.", True)
+            return
+        sid = self.new_id.get().strip().upper()
+        if not self._validate_id(sid):
+            return
+        first, last = self.new_first.get().strip(), self.new_last.get().strip()
+        if not first or not last:
+            self._msg("Renseignez le nom et le prénom.", True)
+            return
+
+        enrolled = sid in self.app.roster.enrolled
+        has_capture = bool(self._pending_images and self._pending_sid == sid)
+
+        # Cas 1 : nouvel étudiant → capture obligatoire
+        if not enrolled and not has_capture:
+            self._msg("Capturez d'abord les photos de l'étudiant.", True)
+            return
+
+        # Cas 2 : étudiant existant, sans nouvelle capture → simple mise à jour des noms
+        if enrolled and not has_capture:
+            try:
+                result = self.app.t_update_student_names(sid, first, last)
+            except Exception as exc:
+                self._msg(f"Erreur à la mise à jour : {type(exc).__name__} : {exc}", True)
+                return
+            if self._denied(result):
+                return
+            if result is False:
+                self._msg(self.app.last_enrollment_error or "Échec de la mise à jour.", True)
+                return
+            self._msg(f"Étudiant {sid} mis à jour : {last} {first}.")
+            self.new_id.set(""); self.new_first.set(""); self.new_last.set("")
+            self.capture_info.configure(text="Aucune capture en attente.", fg=MUTED)
+            self.btn_save_student.configure(state="disabled")
+            self._fill_students()
+            self.app.bump_students()
+            return
+
+        # Cas 3 : capture disponible → nouvel enrôlement OU ré-enrôlement
+        try:
+            result = self.app.t_add_student(sid, first, last, self._pending_images,
+                                            overwrite=enrolled)
+        except Exception as exc:
+            self._msg(f"Erreur à l'enregistrement : {type(exc).__name__} : {exc}", True)
+            return
+        if self._denied(result):
+            return
+        if result is False:
+            self._msg(self.app.last_enrollment_error or "Échec de l'enrôlement.", True)
+            return
+        self._pending_images, self._pending_sid = [], ""
+        self.btn_save_student.configure(state="disabled")
+        self.capture_info.configure(text="Aucune capture en attente.", fg=MUTED)
+        self.new_id.set(""); self.new_first.set(""); self.new_last.set("")
+        action = "ré-enrôlé" if enrolled else "enrôlé"
+        self._msg(f"Étudiant {sid} {action} ({result.get('n_exploitables', '?')} visages exploitables).")
+        self._fill_students()
+
+    def _do_load_student(self):
+        """Charge les informations de l'étudiant sélectionné dans le formulaire (pour édition)."""
+        sid = self._selected_student_id()
+        if not sid:
+            self._msg("Sélectionnez d'abord un étudiant dans le tableau.", True)
+            return
+        first = self.app.roster.first_names.get(sid, "")
+        last = self.app.roster.last_names.get(sid, "")
+        self.new_id.set(sid)
+        self.new_first.set(first)
+        self.new_last.set(last)
+        # Réinitialise la capture en attente (l'utilisateur peut modifier les noms sans capturer)
+        self._pending_images, self._pending_sid = [], ""
+        self.capture_info.configure(
+            text=f"Formulaire chargé pour {sid}. Modifiez et cliquez « Enregistrer », "
+                 "ou capturez de nouvelles photos pour ré-enrôler.",
+            fg=MUTED)
+        # ★ Le bouton Enregistrer sera activé par le trace dès que les 3 champs sont remplis
+        # (ici ils le sont déjà, donc il s'active immédiatement).
+        self.btn_save_student.configure(state="normal")
+        self._msg(f"Étudiant {sid} chargé dans le formulaire.")
+
+    def _do_reenroll(self):
+        if self.app.worker is not None:
+            self._msg("Arrêtez le contrôle en cours avant de ré-enrôler.", True)
+            return
+        sid = self._selected_student_id()
+        if not sid:
+            self._msg("Sélectionnez d'abord un étudiant dans le tableau.", True)
+            return
+        dlg = ActionDialog(self, "Ré-enrôler l'étudiant",
+                           f"{self._label(sid)}\n\nLes {N_CAPTURES} anciennes photos seront remplacées par les nouvelles "
+                           "captures. L'embedding de référence sera recalculé.",
+                           REENROLL_REASONS, "Lancer la capture")
+        self.wait_window(dlg)
+        if not (dlg.confirmed and self.winfo_exists()):
+            return
+        cap = CaptureDialog(self, sid, self.app.engine.detector, target=N_CAPTURES)
+        self.wait_window(cap)
+        if cap.cancelled or not cap.images:
+            self._msg("Ré-enrôlement annulé.", True)
+            return
+        first = self.app.roster.first_names.get(sid, "") or self.new_first.get().strip()
+        last = self.app.roster.last_names.get(sid, "") or self.new_last.get().strip()
+        try:
+            result = self.app.t_add_student(sid, first, last, cap.images, overwrite=True)
+        except Exception as exc:
+            self._msg(f"Erreur au ré-enrôlement : {type(exc).__name__} : {exc}", True)
+            return
+        if self._denied(result):
+            return
+        if result is False:
+            self._msg(self.app.last_enrollment_error or "Échec du ré-enrôlement.", True)
+            return
+        self._msg(f"{sid} ré-enrôlé ({result.get('n_exploitables', '?')} visages exploitables).")
+        self._fill_students()
+
+    def _do_remove_student(self):
+        sid = self._selected_student_id()
+        if not sid:
+            self._msg("Sélectionnez d'abord un étudiant dans le tableau.", True)
+            return
+        if self.app.worker is not None:
+            self._msg("Arrêtez le contrôle en cours avant de supprimer un étudiant.", True)
+            return
+        if self.app.store is not None and self.app.store.is_present(sid):
+            self._msg(f"{self._label(sid)} est marqué(e) présent(e) dans la séance : "
+                      "retirez la présence avant de le supprimer.", True)
+            return
+        dlg = ActionDialog(self, "Supprimer l'étudiant",
+                           f"{self._label(sid)}\n\nCette action est IRRÉVERSIBLE : photos, embedding "
+                           "et ligne de la liste de classe seront effacés.",
+                           REMOVE_STUDENT_REASONS, "Supprimer", danger=True)
+        self.wait_window(dlg)
+        if not (dlg.confirmed and self.winfo_exists()):
+            return
+        try:
+            result = self.app.t_remove_student(sid, dlg.reason)
+        except Exception as exc:
+            self._msg(f"Erreur à la suppression : {type(exc).__name__} : {exc}", True)
+            return
+        if self._denied(result):
+            return
+        if result is False:
+            self._msg(self.app.last_enrollment_error or "Échec de la suppression.", True)
+            return
+        self._msg(f"Étudiant {sid} supprimé de la base et de la liste.")
+        self._fill_students()

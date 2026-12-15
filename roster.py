@@ -26,6 +26,9 @@ class Roster:
         self.last_names: dict = {}
         self.loaded = False
         self.warning = ""
+        self.path = csv_path
+        self._delimiter = ";"
+        self._encoding = "utf-8-sig"
         if os.path.isfile(csv_path):
             try:
                 self._load(csv_path)
@@ -39,6 +42,7 @@ class Roster:
             try:
                 with open(path, newline="", encoding=encoding) as f:
                     text = f.read()
+                self._encoding = encoding
                 break
             except UnicodeDecodeError:
                 continue
@@ -46,6 +50,7 @@ class Roster:
             raise UnicodeDecodeError("csv", b"", 0, 1, "encodage non pris en charge")
         first_line = text.splitlines()[0] if text.strip() else ""
         delimiter = ";" if first_line.count(";") >= first_line.count(",") else ","
+        self._delimiter = delimiter
         reader = csv.DictReader(text.splitlines(), delimiter=delimiter)
         if not reader.fieldnames:
             raise ValueError("fichier vide")
@@ -70,6 +75,7 @@ class Roster:
             self.last_names[sid] = name
             self.names[sid] = f"{first} {name}".strip()
 
+    # --- API lecture (inchangée) --------------------------------------------------------------
     def ids(self) -> list:
         """Tous les étudiants de la séance : inscrits (biométrie) + éventuels ajouts de la liste."""
         return sorted(self.enrolled | set(self.names))
@@ -80,3 +86,34 @@ class Roster:
     def label(self, sid: str, show_names: bool = True) -> str:
         name = self.names.get(sid, "") if show_names else ""
         return f"{sid} — {name}" if name else sid
+
+    # --- API écriture (nouvelle) --------------------------------------------------------------
+    def save(self, path: str = None):
+        """Réécrit tout le CSV (même séparateur et encodage qu'à la lecture)."""
+        target = path or self.path
+        if not target:
+            raise ValueError("Aucun chemin de fichier pour save()")
+        ids = sorted(self.enrolled | set(self.names))
+        delim = self._delimiter
+        with open(target + ".tmp", "w", newline="", encoding=self._encoding) as f:
+            w = csv.writer(f, delimiter=delim)
+            w.writerow(["identifiant", "prenom", "nom"])
+            for sid in ids:
+                w.writerow([sid, self.first_names.get(sid, ""), self.last_names.get(sid, "")])
+        os.replace(target + ".tmp", target)
+
+    def add(self, sid: str, first: str, last: str, path: str = None):
+        """Ajoute ou met à jour une ligne, puis réécrit le fichier."""
+        sid = sid.strip().upper()
+        self.first_names[sid] = first.strip()
+        self.last_names[sid] = last.strip()
+        self.names[sid] = f"{first.strip()} {last.strip()}".strip()
+        self.save(path)
+
+    def remove(self, sid: str, path: str = None):
+        """Supprime une ligne, puis réécrit le fichier."""
+        sid = sid.strip().upper()
+        for d in (self.first_names, self.last_names, self.names):
+            d.pop(sid, None)
+        self.enrolled.discard(sid)
+        self.save(path)

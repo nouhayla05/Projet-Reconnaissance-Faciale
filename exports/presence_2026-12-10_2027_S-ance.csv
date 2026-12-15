@@ -1,0 +1,8 @@
+﻿date;heure;identifiant;statut;mode;distance
+2026-12-10;;ID001;Absent;;
+2026-12-10;20:30:25;ID002;Présent;manuel;
+2026-12-10;;ID003;Absent;;
+2026-12-10;;ID004;Absent;;
+2026-12-10;20:28:35;ID005;Présent;automatique;0.157
+2026-12-10;;ID006;Absent;;
+2026-12-10;;ID007;Absent;;

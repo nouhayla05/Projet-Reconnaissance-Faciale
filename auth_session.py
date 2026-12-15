@@ -118,6 +118,10 @@ class Engine:
             self.library_source = f"images de {images_folder}"
         if not self.library:
             raise RuntimeError("Bibliothèque vide : aucun étudiant enregistré.")
+    def reload_library(self, npz_path: str):
+            """Recharge la bibliothèque après un ajout ou une suppression d'étudiant."""
+            if os.path.isfile(npz_path):
+                self.library = load_library(npz_path)
 
 
 # ----------------------------------------------------------------------------------------
